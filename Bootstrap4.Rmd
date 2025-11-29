@@ -1,0 +1,896 @@
+---
+title: "Bootstrap HW4 - Yoni Green"
+author: ''
+date: "Jul 03, 2025"
+output:
+  pdf_document:
+    df_print: paged
+  html_document:
+    df_print: paged
+fontsize: 11pt
+linestretch: 1.3
+header-includes:
+- \usepackage{amsmath}
+- \usepackage{booktabs}
+- \usepackage{xcolor}
+- \usepackage{tikz}
+---
+
+## Solution 1.a
+
+```{r results='asis', fig.width=10, fig.height=5, dpi=300, echo=FALSE, cache=TRUE}
+
+sigma_vals <- c(1, 1.5, 2, 2.5, 3, 5, 10)
+n_vals <- c(10^3, 10^4, 10^5)
+emp_iter <- 20
+lags <- 29 # Use 20 time points
+
+autocorr_mat <- matrix(nrow = lags + 1, ncol = length(sigma_vals))
+
+x_0 <- rnorm(1, 0, 1)
+
+for (sig in 1:length(sigma_vals)) {
+  
+  iteration_matrix <- matrix(ncol = emp_iter, nrow = lags + 1) # 20 iterations of 10,000 values
+  
+  for (iter in 1:emp_iter) {
+    
+    x_vec <- rep(NA, n_vals[2])
+    x_vec[1] <- x_0
+  
+    for (t in 2:length(x_vec)) {
+  
+      x_new <- x_vec[t - 1] + rnorm(1, 0, sigma_vals[sig])
+    
+      if(min(1, (dnorm(x_new, 0, 1)/dnorm(x_vec[t-1], 0, 1))) > runif(1, 0, 1)) {
+        
+        x_vec[t] = x_new
+        
+      } else {
+        
+        x_vec[t] = x_vec[t-1]
+        
+        }
+      
+    }
+    
+      
+    iteration_matrix[, iter] = acf(x_vec, lag.max = lags, plot = F)$acf
+    
+      
+  }
+  
+  autocorr_mat[, sig] = rowMeans(iteration_matrix)
+  
+}
+
+
+matplot(0:lags, autocorr_mat, type = "l", lty = 1, lwd = 1.5, 
+        col = c("steelblue", "deeppink2", "darkolivegreen", "purple2", "cyan3", "red3", "yellow3"),
+        xlab = "Time - Lags", ylab = "Autocorrelation", main = expression(paste("Autocorrelation Curves for Various Values of ",  sigma)))
+grid(col = "black")
+legend(x = 24, y = 0.95, legend = paste("sigma =", sigma_vals), lty = 1, lwd = 1.5,
+       col = c("steelblue", "deeppink2", "darkolivegreen", "purple2", "cyan3", "red3", "yellow3"))
+
+```
+
+**Conclusion**
+
+High autocorrelation signifies that there is strong dependence between our samples which means that our chain is moving slowly. Therefore we want the autocorrelation to decrease quickly. 
+The best $\sigma$ value is $\sigma = 2.5$, however all the intermediate values (2, 2.5, 3) are good. Extreme values like 10 and 1 are the worst. This is intuitive because for very small values of $\sigma$,the acceptance rate is high, but steps are small, since the variation is small. For Large $\sigma$ values, potential steps are large, but have a much smaller acceptance rate, therefore we can get "stuck". Intermediate values of $\sigma$ maintain the balance between step size and acceptance rate and therefore perform best w.r.t the decay of autocorrelation.
+
+## Solution 1.b
+
+```{r results='asis', fig.width=15, fig.height=5, dpi=300, echo=FALSE, cache=TRUE}
+
+sigma_vals <- c(1, 1.5, 2, 2.5, 3, 5, 10)
+n_vals <- c(10^3, 10^4, 10^5)
+
+mat_n <- matrix(ncol= 3, nrow = length(sigma_vals))
+colnames(mat_n) <- c("n = 1,000", "n = 10,000", " n = 100,000")
+
+for (n in n_vals) { 
+  
+  n_vec <- rep(NA, length(sigma_vals))
+  x_0 <- rnorm(1, 0, 1)
+  
+  for (sig in 1:length(sigma_vals)) {
+    
+    x_vec <- rep(NA, n)
+    x_vec[1] <- x_0
+  
+    for (t in 2:n) {
+  
+      x_new <- x_vec[t - 1] + rnorm(1, 0, sigma_vals[sig])
+    
+      if(min(1, (dnorm(x_new, 0, 1)/dnorm(x_vec[t-1], 0, 1))) > runif(1, 0, 1)) {
+        
+        x_vec[t] = x_new
+        
+      } else {
+        
+        x_vec[t] = x_vec[t-1]
+        
+        }
+      
+      
+    }
+    
+    n_vec[sig] <- sum(x_vec^4)/n
+    
+  }
+    
+  mat_n[, which(n_vals == n)] = n_vec
+  
+}
+
+  
+library(kableExtra)
+kable(cbind(sigma_vals, mat_n), col.names = c("sigma values", colnames(mat_n)), align = "r", 
+      caption = "4'th moment estimates based on Metropolis algorithm \nfor varying sigma values and sample sizes")
+
+```
+
+## Solution 1.c
+
+The 4'th moment of the standard normal distribution can be calculated as follows: 
+
+$$
+\mathbb{E}[X^4] = \int^{\infty}_{-\infty}x^4 \cdot \frac{1}{\sqrt{2\pi}} \cdot e^{-\frac{x^2}{2}} \,dx
+= \frac{1}{\sqrt{2\pi}}\int^{\infty}_{-\infty}x^4e^{-\frac{x^2}{2}} \,dx
+$$
+Since this is symmetric (even), i.e., $f(x) = f(-x)$, we can write
+
+$$
+\frac{2}{\sqrt{2\pi}}\int^{\infty}_{0}x^4e^{-\frac{x^2}{2}} \,dx
+$$
+
+Now lets define $Y = X^2$.
+Then $\frac{dx}{dy} = \frac{1}{2\sqrt{y}} \Rightarrow dx = \frac{dy}{2\sqrt{y}}$. 
+So using this change of variables, we obtain:
+
+$$
+\frac{2}{\sqrt{2\pi}}\int^{\infty}_0\frac{y^2}{2\sqrt{y}}e^{-\frac{y}{2}} \,dy
+=\frac{1}{\sqrt{2\pi}}\int^{\infty}_0y^{3/2}e^{-\frac{y}{2}} \,dy 
+=\frac{1}{\sqrt{2\pi}} \, \Gamma(5/2) \, \left(\frac{1}{1/2}\right)^{5/2} \int^{\infty}_0 \, \frac{y^{3/2}}{\Gamma(5/2)} \cdot \left(\frac{1}{2}\right)^{5/2} \, e^{-\frac{y}{2}} \,dy
+$$
+
+$$
+= \frac{1}{\sqrt{2\pi}} \cdot \Gamma(5/2) \cdot 2^{5/2}\int^{\infty}_0 
+f_{Gamma(\frac{5}{2}, \frac{1}{2})}(y) \, dy = \frac{1}{\sqrt{2\pi}} \cdot \Gamma(5/2) \cdot 2^{5/2} 
+= \frac{4}{\sqrt{\pi}} \cdot \Gamma(5/2) = \frac{4}{\sqrt{\pi}} \cdot \frac{3\sqrt{\pi}}{4} = 3
+$$
+
+Therefore, we obtain that $\mathbb{E}[X^4] = 3$. 
+
+**Comparison of Theoretical Value and Empirical Estimates**
+
+The estimates tend to get better as n gets larger, however, they could be better, even with n = 100,000. 
+
+## Solution 1.d (Extra credit*)
+
+#### Multiple Proposal Metropolis
+
+```{r results='asis', fig.width=15, fig.height=5, dpi=300, echo=FALSE, cache=TRUE}
+
+sigma_vals <- c(1, 1.5, 2, 2.5, 3, 5, 10)
+n_vals <- c(10^3, 10^4, 10^5)
+k = 50
+
+mat_n <- matrix(ncol= 3, nrow = length(sigma_vals))
+colnames(mat_n) <- c("n = 1,000", "n = 10,000", " n = 100,000")
+
+for (n in n_vals) { 
+  
+  # cat("\nRunning n =" ,n, "...") # for sanity
+  
+  n_vec <- rep(NA, length(sigma_vals))
+  x_0 <- rnorm(1, 0, 1)
+  
+  for (sig in 1:length(sigma_vals)) {
+    
+    x_vec <- rep(NA, n)
+    x_vec[1] <- x_0
+  
+    for (t in 2:n) {
+  
+      y_prop <- x_vec[t - 1] + rnorm(k, 0, sigma_vals[sig])
+      pi_dist <- dnorm(y_prop, 0, 1)/sum(dnorm(y_prop, 0, 1))
+      y_new  <-  sample(y_prop, 1, prob = pi_dist)
+      x_prop <- y_new + rnorm(k - 1, 0, sigma_vals[sig])
+      x_prop[k] <- x_vec[t-1]
+      pi_sum_ratio <- sum(dnorm(y_prop, 0, 1))/sum(dnorm(x_prop, 0, 1))
+      
+    
+      if (min(1, pi_sum_ratio) > runif(1, 0, 1)) {
+        
+        x_vec[t] = y_new
+        
+      } else {
+        
+        x_vec[t] = x_vec[t-1]
+        
+        }
+      
+    }
+    
+    n_vec[sig] <- sum(x_vec^4)/n
+    
+  }
+    
+  mat_n[, which(n_vals == n)] = n_vec
+  
+}
+
+kable(cbind(sigma_vals, mat_n), col.names = c("sigma values", colnames(mat_n)), align = "r", 
+      caption = "4'th moment estimates based on Multiple Proposal Metropolis algorithm \nfor varying sigma values and sample sizes")
+
+```
+
+These estimates are indeed much better than those obtained via the simple random walk Metropolis algorithm. We can also compare their Autocorrelation curves side by side: 
+
+```{r results='asis', fig.width=10, fig.height=12, dpi=300, echo=FALSE, cache=TRUE}
+
+sigma_vals <- c(1, 1.5, 2, 2.5, 3, 5, 10)
+n_vals <- c(10^3, 10^4, 10^5)
+emp_iter <- 20
+lags <- 29 
+k = 50
+
+autocorr_mat <- matrix(nrow = lags + 1, ncol = length(sigma_vals))
+autocorr_mat2 <- matrix(nrow = lags + 1, ncol = length(sigma_vals))
+
+x_0 <- rnorm(1, 0, 1)
+
+for (sig in 1:length(sigma_vals)) {
+  
+  iteration_matrix <- matrix(ncol = emp_iter, nrow = lags + 1)
+  iteration_matrix2 <- matrix(ncol = emp_iter, nrow = lags + 1)
+  
+  for (iter in 1:emp_iter) {
+    
+    x_vec <- rep(NA, n_vals[2])
+    x_vec2 <- rep(NA, n_vals[2])
+    x_vec[1] <- x_0
+    x_vec2[1] <- x_0
+  
+    for (t in 2:length(x_vec)) {
+  
+      x_new <- x_vec[t - 1] + rnorm(1, 0, sigma_vals[sig])
+    
+      if(min(1, (dnorm(x_new, 0, 1)/dnorm(x_vec[t-1], 0, 1))) > runif(1, 0, 1)) {
+        
+        x_vec[t] = x_new
+        
+      } else {
+        
+        x_vec[t] = x_vec[t-1]
+        
+      }
+    
+      y_prop <- x_vec2[t - 1] + rnorm(k, 0, sigma_vals[sig])
+      pi_y <- dnorm(y_prop, 0, 1)
+      pi_dist <- pi_y / sum(pi_y)
+      y_new  <-  sample(y_prop, 1, prob = pi_dist)
+      x_prop <- y_new + rnorm(k - 1, 0, sigma_vals[sig])
+      x_prop[k] <- x_vec2[t-1]
+      pi_sum_ratio <- sum(pi_y)/sum(dnorm(x_prop, 0, 1))
+      
+    
+      if (min(1, pi_sum_ratio) > runif(1, 0, 1)) {
+        
+        x_vec2[t] = y_new
+        
+      } else {
+        
+        x_vec2[t] = x_vec2[t-1]
+        
+        }  
+      
+      
+    }  
+      
+    iteration_matrix[, iter] = acf(x_vec, lag.max = lags, plot = F)$acf
+    iteration_matrix2[, iter] = acf(x_vec2, lag.max = lags, plot = F)$acf
+      
+  }
+  
+  autocorr_mat[, sig] = rowMeans(iteration_matrix)
+  autocorr_mat2[, sig] = rowMeans(iteration_matrix2)
+  
+}
+
+par(mfrow = c(2, 1))
+
+matplot(0:lags, autocorr_mat, type = "l", lty = 1, lwd = 1.5, 
+        col = c("steelblue", "deeppink2", "darkolivegreen", "purple2", "cyan3", "red3", "yellow3"),
+        xlab = "Time - Lags", ylab = "Autocorrelation", main = expression(paste("Autocorrelation Curves for Various Values of ",  sigma, " using simple Metropolis algorithm" )))
+grid(col = "black")
+legend(x = 24, y = 0.95, legend = paste("sigma =", sigma_vals), lty = 1, lwd = 1.5,
+       col = c("steelblue", "deeppink2", "darkolivegreen", "purple2", "cyan3", "red3", "yellow3"))
+
+matplot(0:lags, autocorr_mat2, type = "l", lty = 1, lwd = 1.5, 
+        col = c("steelblue", "deeppink2", "darkolivegreen", "purple2", "cyan3", "red3", "yellow3"),
+        xlab = "Time - Lags", ylab = "Autocorrelation", main = expression(paste("Autocorrelation Curves for Various Values of ",  sigma, " using Multiple Proposal Metropolis algorithm" )))
+grid(col = "black")
+legend(x = 24, y = 0.95, legend = paste("sigma =", sigma_vals), lty = 1, lwd = 1.5,
+       col = c("steelblue", "deeppink2", "darkolivegreen", "purple2", "cyan3", "red3", "yellow3"))
+
+
+par(mfrow = c(1, 1))
+
+```
+
+**Conclusion**
+
+Note that the Autocorrelation curves for almost all sigma values decrease faster for the Multiple Proposal Metropolis (MPM) algorithm. This is intuitive, because as we discussed in class, the MPM increases the acceptance rate. Small values of sigma (e.g., 1 and 1.5) don't seem to benefit from MPM compared to simple Metropolis, because their acceptance rate is very high to begin with. Large values of sigma on the other hand (e.g., 5 and 10) benefit the most from MPM because their original acceptance rate was very low (due to large step size). In fact, as we can see in the bottom graph, they outperform even the intermediate values, which performed best for simple Metropolis.
+
+## Solution 2 - Gibbs Sampling
+
+We have
+
+$$
+\begin{bmatrix} \ X_1 \\ X_2 \end{bmatrix} \sim MV \, 
+N \left( \begin{bmatrix} 0 \\ 0\\\end{bmatrix}, \begin{bmatrix} \ 1 & 0.5 \\ 0.5 & 1 \\\end{bmatrix} \right)
+$$
+The conditional distributions of $X_i \, |\,  X_j = x_j \quad \text{where } i \ne j, \quad i, \, j \in \{1, 2\}$ are then given by
+
+$$
+X_i \, | \, X_j = x_j \sim N(0.5x_j, \,1-0.5^2) = N(0.5x_j, \,0.75)
+$$
+Now we can implement this in the Gibbs sampling algorithms
+
+**Random Scan**
+
+```{r results='asis', fig.width=15, fig.height=5, dpi=300, echo=FALSE, cache=TRUE}
+
+iterations <- 10^4
+rounds <- 100
+
+prob_rand <-  rep(NA, 100)
+
+X1_vec_rand <- rep(NA, iterations)
+X2_vec_rand <- rep(NA, iterations)
+
+sigma_loop <- sqrt(0.75)
+
+for (round in 1:rounds) {
+  
+  # We can initialize at a random draw from N(0, 1)
+
+  X1_vec_rand[1] = rnorm(1, 0, 1)
+  X2_vec_rand[1] = rnorm(1, 0.5*X1_vec_rand[1], sigma_loop)
+
+  for (iter in 2:iterations) {
+      
+      # Update each X with probability 1/2
+      
+      if (runif(1, 0, 1) >  0.5) {
+        
+      X1_vec_rand[iter] = rnorm(1, 0.5 * X2_vec_rand[iter - 1], sigma_loop)
+      X2_vec_rand[iter] = X2_vec_rand[iter - 1]
+      
+      } else {
+        
+      X2_vec_rand[iter] = rnorm(1, 0.5 * X1_vec_rand[iter - 1], sigma_loop)  
+      X1_vec_rand[iter] = X1_vec_rand[iter - 1]
+      
+      }
+  
+  }
+  
+  prob_index = which(1 <= X1_vec_rand & X1_vec_rand <= 2)
+  X2_cond = X2_vec_rand[prob_index]
+  
+  if (length(X2_cond) > 0) {
+    
+  prob_rand[round] = sum(1 <= X2_cond & X2_cond <= 2)/length(X2_cond)
+  
+  } else {
+    
+  prob_rand[round] = NA  # or 0, depending on how you want to treat it
+  
+  }
+  
+}
+
+cat("\nRandom Gibbs Estimate =", mean(prob_rand, na.rm = T),
+    ", with SE =", sd(prob_rand, na.rm = T))
+
+
+```
+
+**Systematic Scan**
+
+```{r results='asis', fig.width=15, fig.height=5, dpi=300, echo=FALSE, cache=TRUE}
+
+iterations <- 10^4
+rounds <- 100
+
+prob_sys <-  rep(NA, 100)
+
+X1_vec_sys <- rep(NA, iterations)
+X2_vec_sys <- rep(NA, iterations)
+
+sigma_loop <- sqrt(0.75)
+
+for (round in 1:rounds) {
+  
+  # We can initialize at a random draw from N(0, 1)
+
+  X1_vec_sys[1] = rnorm(1, 0, 1)
+  X2_vec_sys[1] = rnorm(1, 0.5*X1_vec_sys[1], sigma_loop)
+
+  for (iter in 2:iterations) {
+    
+    X1_vec_sys[iter] = rnorm(1, 0.5 * X2_vec_sys[iter - 1], sigma_loop)
+    X2_vec_sys[iter] = rnorm(1, 0.5 * X1_vec_sys[iter], sigma_loop)
+    
+  }
+  
+  prob_index = which(1 <= X1_vec_sys & X1_vec_sys <= 2)
+  X2_cond = X2_vec_sys[prob_index]
+  
+  if (length(X2_cond) > 0) {
+    
+  prob_sys[round] = sum(1 <= X2_cond & X2_cond <= 2)/length(X2_cond)
+  
+  } else {
+    
+  prob_sys[round] = NA  # or 0, depending on how you want to treat it
+  
+  }
+  
+  
+}
+
+cat("\nSystematic Gibbs Estimate =", mean(prob_sys, na.rm = T),
+    ", with SE =", sd(prob_sys, na.rm = T))
+
+```
+
+**Theoretical Conditional Probability**
+
+We can now calculate the theoretical conditional Probability:
+
+$$
+\mathbf{P}(1 \le X_2 \le 2 \,|\, 1 \le X_1 \le 2)  
+= \frac{\int^2_1 \int^2_1f\,(x_1, x_2) \, dx_2 \, dx_1}{ \int^2_1f\,(x_1) \, dx_1} 
+= \frac{\int^2_1 \int^2_1f\,(x_1 \,|\, x_2) \, dx_2 \,f\,(x_1) \,dx_1}{ \int^2_1f\,(x_1) \, dx_1} 
+$$
+$$
+= \frac{\int^2_1 \left[F_{X_2|X_1}(2) - F_{X_2|X_1}(1)\right] \,f\,(x_1) \,dx_1}{F_{X_1}(2) - F_{X_1}(1)}
+= \frac{\int^2_1 \left[ F_{N(0.5x_1, 0.75)}(2) - F_{N(0.5x_1, 0.75)}(1) \right] \,f_{N(0, 1)}\,(x_1) \,dx_1}{F_{N(0, 1)}(2) - F_{N(0, 1)}(1)}
+$$
+
+Therefore:
+
+$$
+\mathbf{P}(1 \le X_2 \le 2 \,|\, 1 \le X_1 \le 2)
+= \frac{\int^2_1 \left[ F_{N(0.5x_1, 0.75)}(2) - F_{N(0.5x_1, 0.75)}(1) \right] \,f_{N(0, 1)}\,(x_1) \,dx_1}{F_{N(0, 1)}(2) - F_{N(0, 1)}(1)}
+$$
+
+Then, We can integrate over this function numerically:
+
+```{r results='asis', fig.width=7, fig.height=5, dpi=300, echo=FALSE, cache=TRUE}
+
+func_to_int <- function(x_2) {
+  
+  dnorm(x_2, 0, 1) * (pnorm(2, 0.5*x_2, sqrt(0.75)) - pnorm(1, 0.5*x_2, sqrt(0.75)))
+  
+}
+ 
+theory_prob <- integrate(f = func_to_int, lower = 1, upper = 2)$value/(pnorm(2, 0, 1) - pnorm(1, 0, 1))
+
+cat("P(1 < X2 < 2|1 < X1 < 2) =", round(theory_prob, 4))
+
+```
+
+
+We can perform a side by side comparison of the distribution of the conditional probability estimates
+$\hat{\mathbf{P}}_{\text{Random Gibbs}}(1 \le X_2 \le 2 \,|\, 1 \le X_1 \le 2)$ versus $\hat{\mathbf{P}}_{\text{Systematic Gibbs}}(1 \le X_2 \le 2 \,|\, 1 \le X_1 \le 2)$:
+
+```{r results='asis', fig.width=15, fig.height=6, dpi=300, echo=FALSE, cache=TRUE}
+
+par(mfcol = c(1, 2))
+
+hist(prob_rand, col = "steelblue", probability = TRUE,
+       main = "Distribution of Conditional Probabilities obtained using Random Gibbs ",
+       xlab = "Conditional Probabilities", ylab = "Density", breaks = 20, ylim = c(0, 40),
+       xlim = c(min(min(prob_rand), min(prob_sys)), max(max(prob_rand), max(prob_sys))))
+lines(density(prob_rand, bw = 0.01, from = min(prob_rand), to = max(prob_rand)),
+     col = "darkblue", lwd = 2)
+abline(v = mean(prob_rand), col = "#B22260", lty = "dashed", lwd = 2)
+abline(v = theory_prob, col = "goldenrod1", lty = "dashed", lwd = 2)
+legend(lty = c("solid", "dashed", "dashed"), col = c("darkblue", "#B22260", "goldenrod1"),
+       x = 0.305, y = 40, legend = c("KDE", "Random Estimate", "Theoretical Probabilty"), lwd = 2, cex = 1)
+
+hist(prob_sys, col = "darkolivegreen3", probability = TRUE,
+       main = "Distribution of Conditional Probabilities obtained using Systematic Gibbs ",
+       xlab = "Conditional Probabilities", ylab = "Density", breaks = 20, ylim = c(0, 40),
+       xlim = c(min(min(prob_rand), min(prob_sys)), max(max(prob_rand), max(prob_sys))))
+lines(density(prob_sys, bw = 0.01, from = min(prob_sys), to = max(prob_sys)),
+     col = "darkgreen", lwd = 2)
+abline(v = mean(prob_sys), col = "#B22260", lty = "dashed", lwd = 2)
+abline(v = theory_prob, col = "goldenrod1", lty = "dashed", lwd = 2)
+legend(lty = c("solid", "dashed", "dashed"), col = c("darkgreen", "#B22260", "goldenrod1"),
+       x = 0.305, y = 40, legend = c("KDE", "Systematic Estimate", "Theoretical Probabilty"), lwd = 2, cex = 1)
+
+par(mfcol = c(1, 1))
+```
+
+```{r results='asis', fig.width=15, fig.height=5, dpi=300, echo=FALSE, cache=TRUE}
+
+table_data <- data.frame(c("Random", "Systematic"), 
+                         round(c(mean(prob_rand), mean(prob_sys)), 4),
+                         abs(round(c(mean(prob_rand) - theory_prob, mean(prob_sys) - theory_prob), 5)),
+                         round(c(sd(prob_rand), sd(prob_sys)), 4))
+
+kable(table_data, format = "pipe", 
+      col.names = c("Gibbs Method", "Estimate", "|Estimation Error|", "Estimate Sd"), 
+      caption = "Comparison of Random and Systematic Gibbs Sampling Algorithms", 
+      align = c("l", "c", "c", "c"))
+
+```
+
+**Conclusion**
+
+The Systematic Gibbs algorithm provides us with a mean estimate with smaller estimation error . Furthermore, it has smaller variance than the Random Gibbs estimate. This is also notable in the above figure.
+
+## Solution 3.a
+
+We want to estimate $I = \int^2_1 \frac{e^{-(x^2/2)}}{\sqrt{2\pi}} \, dx$. 
+This can also be written as:
+
+$$
+\mathbf{P}(1 \le X \le 2), \, \text{ where } \, X \sim N(0, \,1) \Longrightarrow
+I = \int^2_1 \frac{e^{-(x^2/2)}}{\sqrt{2\pi}} \, dx
+= \mathbf{P}(1 \le X \le 2) 
+= F_{N(0, 1)}(2) - F_{N(0, 1)}(1)
+$$
+
+**Basic Monte Carlo**
+
+```{r results='asis', fig.width=7, fig.height=5, dpi=300, echo=FALSE, cache=TRUE}
+
+n = 10^4
+rounds = 10^3
+
+I_estimates_MC <- rep(NA, rounds)
+
+for (round in 1:rounds) {
+  
+  x_vec <- runif(n, 1, 2)
+  h_x <- dnorm(x_vec, 0, 1)
+  I_estimates_MC[round] <- mean(h_x)
+  
+}
+
+cat("Basic Monte Carlo I Estimate =", mean(I_estimates_MC),
+    ", with SE =", sd(I_estimates_MC), "\n")
+
+```
+
+## Solution 3.b
+
+The Variance of our estimate can be calculated as follows:
+
+$$
+\mathbb{V}ar\,(\frac{1}{n} \sum^n_{i = 1} h(x_i))
+= \frac{1}{n}\mathbb{V}ar \, (h(X))
+= \frac{1}{n} \left( \mathbb{E} \, (h(X)^2) - \mathbb{E} \, (h(X))^2 \right)
+$$
+$$
+\Rightarrow \mathbb{E} \, (h(X))^2
+= \left[ \int^\infty_{-\infty} h(x) f(x)\, dx  \right]^2
+= \left[ \int^\infty_{-\infty} h(x) \, \mathbb{I}_{\{1 \le x \le 2\}} \, dx  \right]^2
+=\left[ \int^2_1  h(x) \, dx  \right]^2
+$$
+$$
+= \left[ \int^2_1 \frac{e^{-(x^2/2)}}{\sqrt{2\pi}} \, dx  \right]^2 = I^2
+= \left[ F_{N(0, 1)}(2) - F_{N(0, 1)}(1) \right]^2
+$$
+
+
+$$
+\Rightarrow \mathbb{E} \, (h(X)^2) 
+= \int^2_1  h(x)^2 \, dx
+= \int^2_1  \frac{1}{2\pi}e^{-x^2} \, dx
+$$
+
+Therefore, we obtain that
+
+$$
+\mathbb{V}ar\,(\frac{1}{n} \sum^n_{i = 1} h(x_i))
+=\frac{1}{n} \left( \left[ \int^2_1  \frac{1}{2\pi}e^{-x^2} \, dx \right] - \left[ F_{N(0, 1)}(2) - F_{N(0, 1)}(1) \right]^2 \right)
+$$
+
+We can calculate this as follows:
+
+```{r results='asis', fig.width=7, fig.height=5, dpi=300, echo=FALSE, cache=TRUE}
+
+func_to_int <- function(x) {
+  
+  h_x = dnorm(x, 0, 1)
+  h_x^2
+
+}
+
+var_pt1 <- integrate(func_to_int, lower = 1, upper = 2)$value
+var_pt2 <- (pnorm(2, 0, 1) - pnorm(1, 0, 1))^2
+
+cat("Theoretical SE of I Estimates =", sqrt((var_pt1 - var_pt2)/n))
+
+```
+
+**Standard Error Comparison**
+
+```{r results='asis', fig.width=7, fig.height=5, dpi=300, echo=FALSE, cache=TRUE}
+
+
+I_theory <- pnorm(2, 0, 1) - pnorm(1, 0, 1)
+I_sd_theory <- sqrt((var_pt1 - var_pt2)/n)
+
+table_data2 <- data.frame(c("Theoretical", "Monte Carlo"),
+                          round(c(I_theory, mean(I_estimates_MC)), 6), 
+                          round(c(I_sd_theory, sd(I_estimates_MC)), 6))
+
+kable(table_data2, format = "pipe", 
+      col.names = c("Method", "I", "Sd(h(X))"),
+      caption = "Comparison of Theoretical Parameters and Estimates based on 1,000 Monte Carlo samples (with n = 10,000)", 
+      align = c("l", "c", "c"))
+
+```
+**Conclusion**
+
+Basic Monte Carlo provides us with an excellent method for estimating $I = \mathbf{P}(1 \le X \le 2), \, \text{ where } \, X \sim N(0, \,1)$. We also obtain a very good empirical estimate of $sd(\hat{I})$. I used the average of 1000 estimates, each based on 10,000 observations. 
+
+## Solution 3.c
+
+We want to estimate $I = \int^2_1 \frac{e^{-(x^2/2)}}{\sqrt{2\pi}} \, dx$ using Importance Sampling, with $g = N(1.5, v^2)$ In this setup, $h(x) = \frac{e^{-(x^2/2)}}{\sqrt{2\pi}}$ and 
+$f(x) = \text{Unif}\,(1, \, 2)$. Then we can formulate the problem as usual as:
+
+
+$$
+I_f = \mu_f(h(X)) 
+= \mathbb{E}_f[h(X)] 
+= \int^\infty_{-\infty} h(x) f(x) \, dx
+= \int^\infty_{-\infty} h(x) \mathbb{I}_{\{1 \le x \le 2\}} \, dx
+= \int^2_1 h(x) \, dx
+= \int^2_1 \frac{e^{-(x^2/2)}}{\sqrt{2\pi}}\, dx
+$$
+
+Then our Importance Sampling estimate is given by 
+
+$$
+\hat{I}^g_f = \frac{1}{n} \sum^n_{i=1} \frac{h(x_i)}{g(x_i)}\mathbb{I}_{\{1 \le x_i \le 2\}}
+= \frac{1}{n} \sum^n_{i=1} \frac{\frac{e^{-(x_i^2/2)}}{\sqrt{2\pi}}}{\frac{e^{-\frac{(x_i - 1.5)^2}{2v^2}}}{v\sqrt{2\pi}}}\mathbb{I}_{\{1 \le x_i \le 2\}}
+= \frac{v}{n} \sum^n_{i=1} e^{\frac{(x_i - 1.5)^2}{2v^2} - (x_i^2/2)}\mathbb{I}_{\{1 \le x_i \le 2\}}
+$$
+
+**Importance Sampling**
+
+```{r results='asis', fig.width=7, fig.height=5, dpi=300, echo=FALSE, cache=TRUE}
+
+n <-  10^5
+rounds = 10^3
+vs <- c(0.1, 1, 10)
+
+I_estimates_IS_0.1 = rep(NA, rounds)
+I_estimates_IS_1 = rep(NA, rounds)
+I_estimates_IS_10 = rep(NA, rounds)
+
+I_hat_comp <- function(x, v) {
+  
+  h_x = dnorm(x, 0, 1)
+  f_x = ifelse(1 <= x & x <=2, 1, 0)
+  g_x = dnorm(x, 1.5, v)
+  
+  (h_x/g_x)*f_x
+  
+}
+
+for (v_ind in 1:length(vs)) {
+  
+  v_loop = vs[v_ind]
+
+  for (round in 1: rounds) {
+  
+    x_vec = rnorm(n, 1.5, v_loop)
+    funked_x = I_hat_comp(x_vec, v_loop)
+    
+    if(v_ind == 1) {
+    
+      I_estimates_IS_0.1[round] = mean(funked_x)
+    
+    } 
+    
+    else if (v_ind == 2) {
+     
+      I_estimates_IS_1[round] = mean(funked_x)
+       
+    }
+    
+    else {
+      
+      I_estimates_IS_10[round] = mean(funked_x)
+      
+    }
+  
+  }
+  
+}
+
+
+```
+
+```{r results='asis', fig.width=7, fig.height=5, dpi=300, echo=FALSE, cache=TRUE}
+
+table_data3 <- data.frame(c("IS with proposal sd = 0.1", "IS with proposal sd = 1", 
+                            "IS with proposal sd = = 10", "Monte Carlo"),
+                          round(c(mean(I_estimates_IS_0.1), mean(I_estimates_IS_1),
+                                  mean(I_estimates_IS_10), mean(I_estimates_MC)), 6), 
+                          round(c(sd(I_estimates_IS_0.1), sd(I_estimates_IS_1),
+                                  sd(I_estimates_IS_10), sd(I_estimates_MC)), 6),
+                          abs(round(c(mean(I_estimates_IS_0.1), mean(I_estimates_IS_1),
+                                  mean(I_estimates_IS_10), mean(I_estimates_MC)) - I_theory, 6)))
+
+kable(table_data3, format = "pipe", 
+      col.names = c("Model", "Mean Estimate", "Sd of Estimate", "|Estimation Error|"),
+      caption = "Comparison of I Estimates based on 
+      Importance Sampling using g(x) = N(1.5, v) and Monte Carlo", 
+      align = c("l", "c", "c"))
+
+
+```
+
+**Discussion of results**
+
+Examining the results of the Importance sampling, we can see that the best proposal sd value was $v = 1$. This model had the lowest estimation error  and much lower variance than the other proposal Sds. It is also the only model to outperform the Monte Carlo in terms of estimation error . Its variance is comparable to Monte Carlo, However it is slightly larger. For $v = 0.1$ we get the worst results. The estimate has the largest estimation error and has very large variance. For $v = 10$, we outperform $v=0.1$, but still obtain high variance compared to Monte Carlo. The estimate is not bad though, and its estimation error is comparable to Monte Carlo.
+
+These results are intuitive because, even though all of the proposal dist. are centered at the middle of our interval [1, 2], using too large of a proposal sd leads to few values falling within our allowed interval [1, 2]. On the other hand, using too small of a proposal sd does not give us enough range. This is likely why the estimate $\hat{I}_{IS, v = 0.1}$ has such large estimation error - values that are within the [1, 2] interval, but underrepresented in the proposal dist. are given large weights $L = \frac{f(x)}{g(x)} = \frac{1}{g(x)} \text{ for } x \in [1, \,2]$. These weights could be very large, even for values that are well within the [1, 2] interval, since the sd is so small.
+$v = 1$ provides a reasonable proposal sd in this case, because the dist. it defines is wide enough to range our entire interval [1, 2], while still being confined to reasonable bounds, thereby providing balanced weights for the values within the [1, 2] interval.
+
+## Solution 3.d (Extra Credit)
+
+We want to calculate the theoretical sd of $\hat{I}_{IS_{N(1.5, \,v^2)}}$
+Lets begin by deconstructing the variance
+
+$$
+\mathbb{V}ar_g(\hat{I}) = \mathbb{V}ar_g(\frac{1}{n} \sum^n_{i=1} h(x_i)L(x_i))
+= \frac{1}{n}\mathbb{V}ar_g(h(X)L(X))
+= \frac{1}{n} \left(E_g[h(X)^2L(X)^2] - E_g[h(X)L(X)]^2 \right)
+$$
+
+$$
+\Rightarrow E_g[h(X)L(X)]^2 = \left( \int ^\infty_{-\infty} h(x) \frac{f(x)}{g(x)} g(x)\, dx \right)^2
+= \left( \int ^2_1 h(x) \, dx \right)^2
+= E_f[h(X)]^2 = I^2 = (F_{N(0, 1)}(2) - F_{N(0, 1)}(1))^2
+$$
+Similarly
+
+$$
+\Rightarrow E_g[h(X)^2L(X)^2] = \int ^\infty_{-\infty} h(x)^2 \frac{f(x)^2}{g(x)^2} g(x)\, dx
+= \int ^2_1 \frac{h(x)^2}{g(x)} \, dx
+= \int ^2_1 \frac{\frac{e^{-x^2}}{2\pi}}{\frac{e^{-\frac{(x - 1.5)^2}{2v^2}}}{v\sqrt{2\pi}}} \, dx
+= \frac{v}{\sqrt{2\pi}}\int ^2_1 e^{\frac{(x - 1.5)^2}{2v^2} - x^2} \, dx
+$$
+
+Then the variance is given by
+
+$$
+\mathbb{V}ar_g(\hat{I}_{IS_{N(1.5, v^2)}}) = \frac{1}{n} \left( \frac{v}{\sqrt{2\pi}} \left[ \int ^2_1 e^{\frac{(x - 1.5)^2}{2v^2} - x^2} \, dx \right] 
+- (F_{N(0, 1)}(2) - F_{N(0, 1)}(1))^2\right)
+$$
+We can now calculate the variance numerically for each proposal sd $v \in \{0.1, \,1, \,10\}$:
+
+```{r results='asis', fig.width=7, fig.height=5, dpi=300, echo=FALSE, cache=TRUE}
+
+n = 10^5
+
+func_to_int <- function(v) {
+  
+  function(x) {
+    
+    exp(((x - 1.5)^2) / (2 * v^2) - x^2)
+    
+  }
+}
+
+sd_for_v <- function(v) {
+  
+  integral <- func_to_int(v)
+  
+  var_pt1 <- integrate(integral, lower = 1, upper = 2)$value
+  var_pt2 <- (pnorm(2, 0, 1) - pnorm(1, 0, 1))^2
+  
+  var_calc <- (1 / n) * (((v / sqrt(2 * pi)) * var_pt1) - var_pt2)
+  
+  return(sqrt(var_calc))
+  
+}
+
+table_data5 <- data.frame(c("IS with proposal sd = 0.1", "IS with proposal sd = 1", "IS with proposal sd = 10"), 
+  round(c(sd(I_estimates_IS_0.1), sd(I_estimates_IS_1), sd(I_estimates_IS_10)), 6),
+  round(c(sd_for_v(0.1), sd_for_v(1), sd_for_v(10)), 6)
+)
+
+kable(table_data5,format = "pipe", 
+  col.names = c("Model", "Estimated Sd(I)", "Theoretical Sd(I)"),
+  caption = "Comparison Of Theoretical and Estimated Sd of I based on IS with g(x) = N(1.5, v) for Different Proposal Sds", 
+  align = c("l", "c", "c")
+)
+
+```
+
+Here too, similar the Monte Carlo estimate, we obtain that our mean estimates' Sds 
+(based on 1000 individual estimates, each constructed using $10^5$ observations) are very similar to their respective theoretical Sds. 
+
+## Solution 3.e
+
+Since In this scenario, we know the theoretical value 
+
+$$
+I = \mu_f\,(h(X)) = \int^\infty_{-\infty} h(x) f(x) \, dx 
+= F_{N(0, 1)}(2) - F_{N(0, 1)}(1)
+$$
+
+We can set $g(x)$ to:
+
+$$
+g\, (x) = g^*(x) = \frac{h(x)f(x)}{\mu_f(h(X))}, \quad \text{where } R_g = R_f = [1, \, 2]
+$$
+
+Then, we obtain than even for a single observation, $\hat{I} =  \hat{\mu}^g_f(h(X)) = \mu_f(h(X)) = I$, i.e., 0 variance. 
+
+The proof is straightforward:
+
+$$
+\hat{I} = \hat{\mu}^g_f(h(X)) = \frac{1}{n} \sum^n_{i=1} h(x_i)L(x_i)
+= \frac{1}{n} \sum^n_{i=1} h(x_i) \frac{f(x_i)}{g(x_i)}
+= \frac{1}{n} \sum^n_{i=1} h(x_i) \frac{f(x_i)}{h(x_i)f(x_i)} \mu_f(h(X))
+= \mu_f(h(X))
+$$
+
+We can verify this result as follows:
+
+**Importance Sampling - Optimal $g(x)$**
+
+```{r results='asis', fig.width=15, fig.height=5, dpi=300, echo=FALSE, cache=TRUE}
+
+I_hat_star <- function(x) {
+  
+  h_x = dnorm(x, 0, 1)
+  f_x = ifelse(1 <= x & x<= 2, 1, 0)
+  mu_h_X = pnorm(2, 0, 1) - pnorm(1, 0, 1)
+  g_x = ((h_x)*f_x)/mu_h_X
+  L_x = f_x/g_x
+  h_x*L_x
+  
+}
+
+
+rounds <- 10^3
+n <-  10^4
+I_estimates_IS_star <- rep(NA, rounds)
+
+for (round in 1:rounds) {
+  
+  x_vec = runif(n, 1, 2)
+  I_estimates_IS_star[round] = mean(I_hat_star(x_vec))
+
+}
+
+table_data4 = data.frame("g*(x)",
+                        mean(I_estimates_IS_star),
+                        sd(I_estimates_IS_star),
+                        mean(I_estimates_IS_star) - I_theory)
+  
+kable(table_data4, format = "pipe", 
+      col.names = c("g(x)", "Esimate","Estimate Sd", "|Estimation Error|"), 
+      caption = "I estimates using importance sampling with optimal g*(x)",
+      align = c("l", "c", "c", "c"))
+
+
+```
+

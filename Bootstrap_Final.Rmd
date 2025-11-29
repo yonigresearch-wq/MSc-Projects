@@ -1,0 +1,1152 @@
+---
+title: "Bootstrap Final - Yoni Green"
+author: ''
+date: ''
+output:
+  pdf_document: default
+  html_document:
+    df_print: paged
+header-includes:
+- \usepackage{amsmath}
+- \usepackage{booktabs}
+- \usepackage{xcolor}
+- \usepackage{tikz}
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(
+  message = FALSE,
+  warning = FALSE,
+  fig.align ='center'
+)
+```
+
+```{r libraries, fig.width=7, fig.height=5, echo=FALSE ,cache=TRUE}
+
+library(rmarkdown)
+library(knitr)
+library(kableExtra)
+library(latexpdf)
+library(tinytex)
+library(tikzDevice)
+
+```
+
+## Solution 1
+
+**Understanding and Updating the Pre-written Code**
+
+I used the supplied code but made some alterations.
+
+```{r results='asis', fig.width=15, fig.height=5, echo=FALSE, cache=TRUE, include=TRUE}
+
+# character set for our problem
+
+Alph = c("!", "*", "(", ")", "-", "[", "]", ".", ",", ";", "\"",
+"?", "’", "/", ":", "\n", " ",
+"0", "1", "2", "3", "4", "5", "6", "7", "8", "9",
+"a", "A", "b", "B", "c", "C", "d", "D", "e", "E", "f", "F",
+"g", "G", "h", "H", "i", "I", "j", "J", "k", "K", "l", "L",
+"m", "M", "n", "N", "o", "O", "p", "P", "q", "Q", "r", "R",
+"s", "S", "t", "T", "u", "U", "v", "V", "w", "W", "x", "X",
+"y", "Y", "z", "Z")
+
+nc = length(Alph)
+vec = 1:nc
+names(vec) = Alph
+
+# read War and Peace and turn it to numbers
+
+txt = readLines ("http://www.tau.ac.il/~saharon/Resampling2025/pg2600.txt", n = 100000)
+txt = txt[nchar(txt)>0]
+txt = paste(txt, sep = " ", collapse = " ")
+res = strsplit(txt, NULL)[[1]]
+res = res[res %in% Alph]
+nums = vec[res]
+# nums contains the index in Alph of every character
+
+# statistics for single letters
+
+singles = numeric(nc)
+for (i in 1:nc) singles[i] = sum(nums == i)/length(nums)
+
+# replace zeros with small numbers
+singles = singles *(1-10^(-7))
+singles = singles + (10^(-7)/nc)
+
+# show some results
+names(singles) = Alph
+# singles[singles > 0.01]
+
+
+# statistics for pairs of letters
+
+N = length(nums)
+pairs = matrix(0, ncol = nc, nrow = nc)
+for (i in 1:(N-1)) pairs[nums[i], nums[i + 1]] = pairs[nums[i], nums[i+1]]+1
+pairs = pairs/(N-1)
+pairs = pairs * (1-10^(-6))
+pairs = pairs + (10^(-6)/nc^2)
+
+# Pairs that appear more than 1% of the time
+# rownames(pairs) = colnames(pairs) = Alph
+# for (i in 1:nc) for(j in 1:nc)
+#     if (pairs[i,j]>0.01) cat (Alph[i], Alph[j]," ", pairs[i,j], sep = "","\n")
+    
+
+encoded.string = ":7)2wHF8.NR\nGwF8.VR’wi7h\n2w8.p2wH.\n2.hR’7.2G7Fa.c.VR\n2.iR.0’7h.-G2FG78.wRi.iR.*7G)F2.z)\n,.nz2.2P)p.izGi.\n2w.HR.p)P2F.GAi27.iz2\na.nz2.?RRH.)F.RAi.)wi2772H. )iz.iz2)7.0Rw2Fa.5R.p2i.)i.02. )iz.-G2FG7,.nz2.wR0p2.97’i’F.uGiz.iRpH.hR’.-G2FG7. GF.G\n0)i)R’F/.cA.)i. 272.FR8.)i. GF.G.?7)2PR’F.AG’pi8.TwH.?7)2PR’Fph.zGiz.-G2FG7.GwF 27SH.)i,.u2728.’wH27.p2GP2.RA.97’i’F.GwH.iz2.72Fi.D.:R7.97’i’F.)F.Gw.zRwR’7G0p2.\nGwa.5R.G72.iz2h.Gpp8.Gpp.zRwR’7G0p2.\n2w.D.-R\n2.c.iR.F*2Gb.)w.-G2FG7SF.A’w27Gp,.u2. GF.\nh.A7)2wH8.AG)izA’p.GwH.f’Fi.iR.\n2/.9’i.97’i’F.FGhF.z2. GF.G\n0)i)R’Fa.TwH.97’i’F.)F.Gw.zRwR’7G0p2.\nGw,.u2.zGiz.07R’?zi.\nGwh.VG*i)P2F.zR\n2.iR.NR\n2.WzRF2.7GwFR\nF.H)H.iz2.?2w27Gp.VRAA27F.A)pp/.I)H.iz)F.)w.-G2FG7.F22\n.G\n0)i)R’Fx.Wz2w.izGi.iz2.*RR7.zGP2.V7)2H8.-G2FG7.zGiz. 2*i/.T\n0)i)Rw.FzR’pH.02.\nGH2.RA.Fi27w27.Fi’AA/.r2i.97’i’F.FGhF.z2. GF.G\n0)i)R’Fa.TwH.97’i’F.)F.Gw.zRwR’7G0p2.\nGw,.rR’.Gpp.H)H.F22.izGi.Rw.iz2.o’*27VGp.c.iz7)V2.*72F2wi2H.z)\n.G.b)w?ph.V7R w8.Wz)Vz.z2.H)H.iz7)V2.72A’F2/. GF.iz)F.G\n0)i)Rwx.r2i.97’i’F.FGhF.z2. GF.G\n0)i)R’Fa.TwH8.F’728.z2.)F.Gw.zRwR’7G0p2.\nGw,.c.F*2Gb.wRi.iR.H)F*7RP2. zGi.97’i’F.F*Rb28.9’i.z272.c.G\n.iR.F*2Gb. zGi.c.HR.bwR ,.rR’.Gpp.H)H.pRP2.z)\n.RwV28.wRi. )izR’i.VG’F2/.WzGi.VG’F2. )izzRpHF.hR’.iz2w8.iR.\nR’7w.AR7.z)\nx.J.f’H?\n2wiE.izR’.G7i.Ap2H.iR.07’i)Fz.02GFiF8.TwH.\n2w.zGP2.pRFi.iz2)7.72GFRw,.92G7. )iz.\n2a.Mh.z2G7i.)F.)w.iz2.VRAA)w.iz272. )iz.-G2FG78.TwH.c.\n’Fi.*G’F2.i)pp.)i.VR\n2.0GVb.iR.\n2,..W)pp)G\n.5zGb2F*2G72.YA7R\n.v’p)’F.-G2FG7.eDZ!,"
+
+cyp = strsplit(encoded.string, NULL)[[1]]
+cyp = vec[cyp]
+names(cyp) = NULL
+n = length(cyp)
+
+# example of printing a deciphering
+# create a random permutation
+perm = sample(nc)
+# decipher according to permutation
+# note that "newline" is one of the characters, so output may be a few lines
+dec = paste(Alph[perm[cyp]], sep = "", collapse = "")
+# cat (dec,"\n")
+
+# calculate log-probability of a deciphering using the pairs table
+
+l1 = log(singles)
+l2 = log(pairs)
+perm=sample(nc) # random deciphering
+all.pairs = cbind(perm[cyp][-n],perm[cyp][-1])
+div.sings = perm[cyp][-c(1,n)]
+score.perm = sum(l2[all.pairs])-sum(l1[div.sings]) # make sure you understand this calculation (hints: log, conditional distribution)
+
+```
+
+*Extract Interesting Information*
+
+```{r results='asis', fig.width=7, fig.height=5, echo=FALSE, cache=TRUE}
+
+cat("length of alphabet =", nc, ", ", "length of cipher =", n)
+
+```
+
+*Updating the Target Distribution Scoring Function*
+
+The scoring function given in the code is
+
+$$
+\sum^{n - 1}_{i = 1} \log\,\hat{\mathbf{P}}(\text{letter pair}_{i, i + 1}) - \sum^{n-1}_{j = 2}\log\,\hat{\mathbf{P}}(\text{letter}_j) 
+$$
+
+This doesn't really make sense to me. In my opinion, we should either keep j = 1 or j = n in the second sum, which corresponds to the  conditional log-likelihood of the pairs, conditioned on the first letter or second letter in the pair, respectively. I don't see the logic in removing both the 1'st and last subscripts of the singles vector, as is given in the pre-written code. Therefore I changed the code to the following:
+
+$$
+\sum^{n - 1}_{i = 1} \left( 
+\log\,\hat{\mathbf{P}}(\text{letter pair}_{i, i + 1}) - \log\,\hat{\mathbf{P}}(\text{letter}_i) \right)
+$$
+
+which aligns with
+
+$$
+\log\, \prod^{n - 1}_{i = 1} \mathbf{P}(\text{letter}_{i+1} \,|\, \text{letter}_i) 
+= \log\, \left( 
+\prod^{n - 1}_{i = 1} \frac{\mathbf{P}(\text{letter}_{i+1} \,\cap\, \text{letter}_i)} {\mathbf{P}(\text{letter}_i)}\right)
+= \sum^{n - 1}_{i = 1} \left(  
+\log\,\mathbf{P}(\text{letter pair}_{i, i + 1}) - \log\,\mathbf{P}(\text{letter}_i) \right)
+$$
+
+I also added KL divergence elements to the scoring function for both singles and pairs - which allows to incorporate a penalization term based on deviations in frequencies in the cipher text from the frequencies in "War and Peace". I assigned them larger weights (multiplied by 5), since at first examination it seemed that they produce much smaller values than the conditional log-likelihood term.
+Our target distribution is then given by:
+
+$$
+\Large \pi \propto e^{\sum^{n - 1}_{i = 1} \left(  
+\log\,\mathbf{P}(\text{letter pair}_{i, i + 1}) - \log\,\mathbf{P}(\text{letter}_i) 
+- 5KL(\text{letter pair}_{i, i + 1}) - 5KL(\text{letter}_i)\right)}
+$$
+
+I raise the score function to the power of the exponent since it is currently on log scale. 
+
+```{r results='asis', fig.width=7, fig.height=5, echo=FALSE, cache=TRUE}
+
+# Code for extracting the frequencies from the cipher
+
+# singles
+
+res_cyp = strsplit(encoded.string, NULL)[[1]]
+res_cyp = res_cyp[res_cyp %in% Alph]
+nums_cyp = vec[res_cyp]
+
+singles_cyp = numeric(nc)
+for (i in 1:nc) singles_cyp[i] = sum(nums_cyp == i)/length(nums_cyp)
+names(singles_cyp) = Alph
+# sum(singles_cyp) == 1
+
+# pairs
+
+N2 = length(nums_cyp)
+pairs_cyp = matrix(0, ncol = nc, nrow = nc)
+for (i in 1:(N2-1)) pairs_cyp[nums_cyp[i], nums_cyp[i + 1]] = pairs_cyp[nums_cyp[i], nums_cyp[i+1]]+1
+pairs_cyp = pairs_cyp/(N2-1)
+rownames(pairs_cyp) = colnames(pairs_cyp) = Alph
+# sum(pairs_cyp) == 1
+
+# Updated code to compute score function based on the 
+# distribution of each letter conditional on the previous
+
+# Add KL-divergence to penalize differences in the frequencies
+# Only remove the n'th subscript - the only subscript without a subscript that follows
+
+KL <- function(vec_1, vec_2) {
+  
+  # I added very small values to all probabilities to avoid dividing by zero
+  vec_1 = vec_1 + 10^(-10)
+  vec_2 = vec_2 + 10^(-10)
+  vec_1 = vec_1/sum(vec_1)
+  vec_2 = vec_2/sum(vec_2)
+  sum(vec_1 * log(vec_1 / vec_2))
+  
+}
+
+l1 = log(singles)
+l2 = log(pairs)
+
+scoring_function <- function(permutation) {
+  
+  n <- length(cyp)
+  all_pairs <- cbind(permutation[cyp][-n], permutation[cyp][-1])
+  div_sings <- permutation[cyp][-n] # only remove n'th subscript
+  
+  KL_singles <- KL(singles_cyp[permutation], singles)
+  KL_pairs <- KL(as.vector(pairs_cyp[permutation, permutation]), as.vector(pairs))
+  
+  
+  return(sum(l2[all_pairs]) - sum(l1[div_sings]) - 5 * KL_singles -  5 * KL_pairs)
+  
+}
+
+```
+
+**MCMC Algorithms**
+
+*Metropolis with Uniform Proposal Distribution over Permutation Set*
+
+My first proposal dist. will be a uniform distribution over the set of permutations. At each iteration, a permutation over the entire alphabet will be proposed and accepted with probability $\min(1, e\,^{\text{proposal score} - \text{current score}})$.
+
+```{r results='asis', fig.width=7, fig.height=4, echo=FALSE, cache=TRUE}
+
+iterations <- 10^5
+score_vec <-  numeric(iterations) # vector for scores
+accepts <- 0 # to be updated
+current_perm <- 1:nc # to be updated 
+current_score <- scoring_function(1:nc)
+samples <- list()
+
+for (i in 1:iterations) {
+  
+    prop_perm = sample(nc)
+    prop_score = scoring_function(prop_perm)
+    
+    if (runif(1, 0, 1) < exp(prop_score - current_score)) {
+      
+      current_perm = prop_perm
+      current_score = prop_score
+      accepts = accepts + 1
+      
+    }
+    
+    samples[[length(samples) + 1]] <- current_perm
+    score_vec[i] = current_score
+      
+    # if (i %% 10000 == 0) {
+    # 
+    #   cat("iteration", i, ": Score =", current_score)
+    # 
+    # }
+    
+}
+
+plot(1:iterations, score_vec, type = "l", lwd = 2, col = "steelblue",
+     xlab = "Iteration", ylab = "Score", 
+     main = "Scoring Progression of Metropolis with Uniform Permutations 
+     \nover Alphabet for 100,000 Iterations")
+grid(col = "steelblue")
+
+cat("Acceptance rate =", accepts/iterations, ", Best score =", max(score_vec))
+
+```
+
+The acceptance rate is terrible - only a few acceptances throughout the entire chain. It seems that proposing permutations over our entire alphabet gives us very large steps, resulting in poor acceptance rate. Lets attempt to use these results to decipher the text anyways:
+
+```{r results='asis', fig.width=7, fig.height=5, echo=FALSE, cache=TRUE}
+
+deciphed_nums <-  samples[which.max(score_vec)][[1]][nums_cyp]
+deciphed_chars <- Alph[deciphed_nums]
+deciphed_text <- paste(deciphed_chars, sep = "", collapse = "")
+cat (deciphed_text)
+
+```
+
+As expected, the text is still unreadable.
+
+*Metropolis with Uniformly Sampled Pair Swaps*
+
+Next, at each iteration, we will propose a permutation where only a pair of positions are selected uniformly to be swapped - then we accept the swap with probability $\min(1, e\,^{\text{proposal score} - \text{current score}})$. This technique was recommended at: <https://maximilianrohde.com/posts/code-breaking-with-metropolis/>.
+This method should give us smaller steps, and therefore should have better acceptance rate. Furthermore, as recommended in the instructions, I also initialized the chain at a random permutation, that gives better results than the original permutation (I tested 100,000 permutations and chose the one with the best initial score). Note that this would have been useless to attempt for the previous algorithm, since the chain proposes new permutations over the entire alphabet at every iteration - therefore it doesn't matter at what state we initialize the chain.
+
+```{r results='asis', fig.width=7, fig.height=4, echo=FALSE, cache=TRUE}
+
+initial_seed_scores <- numeric(10^5)
+
+for (i in 1:10^5) {
+  
+  set.seed(i)
+  current_perm <- sample(nc)
+  initial_seed_scores[i] = scoring_function(current_perm)
+  
+}
+
+best_seed <- which.max(initial_seed_scores)
+# initial_seed_scores[best_seed]
+
+```
+
+```{r results='asis', fig.width=7, fig.height=4, echo=FALSE, cache=TRUE}
+
+iterations <- 10^5
+score_vec <-  numeric(iterations) # vector for scores
+accepts <- 0 # to be updated
+set.seed(best_seed)
+current_perm <- sample(nc) # to be updated 
+current_score <- scoring_function(current_perm)
+samples <- list()
+
+for (i in 1:iterations) {
+  
+    prop_perm = current_perm
+    swap_positions = sample(nc, 2)
+    prop_perm[swap_positions] = prop_perm[rev(swap_positions)]
+
+    prop_score = scoring_function(prop_perm)
+    
+    if (runif(1, 0, 1) < exp(prop_score - current_score)) {
+      
+      current_perm = prop_perm
+      current_score = prop_score
+      accepts = accepts + 1
+      
+    }
+    
+    samples[[length(samples) + 1]] <- current_perm
+    score_vec[i] = current_score
+      
+    # if (i %% 10000 == 0) {
+    # 
+    #   cat("iteration", i, ": Score =", current_score)
+    # 
+    # }
+}
+
+plot(1:iterations, score_vec, type = "l", lwd = 2, col = "steelblue",
+     xlab = "Iteration", ylab = "Score", 
+     main = "Scoring Progression of Metropolis with Uniform Pairwise swaps
+     \nfor 100,000 Iterations")
+grid(col = "steelblue")
+
+cat("Acceptance rate =", accepts/iterations, ", Best score =", max(score_vec))
+
+```
+
+As we can see, the performance is indeed much better. The acceptance rate significantly increased, as did the score. We can again try to decipher the text and see if it is readable.
+
+```{r results='asis', fig.width=7, fig.height=5, echo=FALSE, cache=TRUE}
+
+deciphed_nums <-  samples[length(samples)][[1]][nums_cyp]
+deciphed_chars <- Alph[deciphed_nums]
+deciphed_text <- paste(deciphed_chars, sep = "", collapse = "")
+cat (deciphed_text)
+
+```
+
+The Metropolis algorithm with pairwise uniform swaps performs quite well (better than I expected). The text is now (mostly) readable. Just by glancing at the output, its clear that the algorithm had trouble dealing with capital letters and other rare letters/symbols. Much of the text can however easily be corrected using basic intuition. For example, its clear that capital T and W need to be swapped, capital N  should be swapped with C for (Caeser), puncuation errors, etc..
+
+*Implementing Triplets in the Scoring Function*
+
+Next, we can attempt to apply triplets frequencies instead of only pairs.
+Then, we need to update our conditional log-likelihood to:
+
+$$
+\log\, \prod^{n - 2}_{i = 1} \mathbf{P}(\text{letter}_{i+2} \,|\, \text{letter}_i, \, \text{letter}_{i+1}) 
+= \log\, \left( 
+\prod^{n - 2}_{i = 1} \frac{\mathbf{P}(\text{letter}_{i+2}, \,\text{letter}_i, \, \text{letter}_{i+1})} {\mathbf{P}(\text{letter}_i, \, \text{letter}_{i+1})}\right)
+$$
+$$
+= \sum^{n-2}_{i=1} \log \mathbf{P}(\text{letter triplet}_{\,i, \,i+1, \,i+2}) 
+- \log \mathbf{P}(\text{letter pair}_{\,i, \,i + 1})
+$$
+
+```{r results='asis', fig.width=7, fig.height=5, echo=FALSE, cache=TRUE}
+
+# Extract triplets from the original text
+# I used arrays for this since we are now dealing with 3D objects
+
+triplets = array(0, dim = c(nc, nc, nc))
+
+for (i in 1:(N - 2)) {
+  
+  triplets[nums[i], nums[i+1], nums[i+2]] = triplets[nums[i], nums[i+1], nums[i+2]] + 1
+  
+}
+
+triplets = triplets / (N - 2)
+triplets = triplets * (1 - 10^(-6)) + (10^(-6)) / (nc^3)
+
+# Extract triplets from the cipher
+
+triplets_cyp = array(0, dim = c(nc, nc, nc))
+
+for (i in 1:(N2 - 2)) {
+  triplets_cyp[nums_cyp[i], nums_cyp[i+1], nums_cyp[i+2]] = triplets_cyp[nums_cyp[i], nums_cyp[i+1], nums_cyp[i+2]] + 1
+}
+
+triplets_cyp = triplets_cyp / (N2 - 2)
+# sum(triplets_cyp) == 1
+
+```
+
+I extracted the triplets from the data and cipher and stored them in arrays. 
+I also update the scoring function to account for the triplets and add KL divergence for the triplets as well. The updated target distribution is then:
+
+$$
+\Large \pi \propto e^{\sum^{n-2}_{i=1} \left( \log \mathbf{P}(\text{letter triplet}_{\,i, \,i+1, \,i+2}) 
+- \log \mathbf{P}(\text{letter pair}_{\,i, \,i + 1}) - 5KL(\text{letter triplet}_{\,i, \,i+1, \,i+2})
+- 5KL(\text{letter pair}_{i, i + 1}) - 5KL(\text{letter}_i)\right)}
+$$
+
+```{r results='asis', fig.width=7, fig.height=5, echo=FALSE, cache=TRUE}
+
+scoring_function <- function(permutation) {
+  
+  decoded <- permutation[cyp]
+  n <- length(decoded)
+  
+  i_vals <- 1:(n - 2)
+  pair_indices <- cbind(decoded[i_vals], decoded[i_vals + 1])
+  triplet_indices <- cbind(decoded[i_vals], decoded[i_vals + 1], decoded[i_vals + 2])
+  
+  log_triplets <- log(triplets[triplet_indices])
+  log_pairs <- log(pairs[pair_indices])
+  
+  KL_singles <- KL(singles_cyp[permutation], singles)
+  KL_pairs <- KL(as.vector(pairs_cyp[permutation, permutation]), as.vector(pairs))
+  KL_triplets <- KL(as.vector(triplets_cyp[permutation, permutation, permutation]), as.vector(triplets))
+
+  
+  return(sum(log_triplets) - sum(log_pairs) - 5 * KL_singles -  5 * KL_pairs - 5 * KL_triplets)
+  
+}
+
+```
+
+We can now attempt to again apply our uniform pair swaps MCMC, this time with our updated scoring function and see if we can obtain an increase in readability. I will initialize the chain at the last iteration of the previous pair swap chain. 
+```{r results='asis', fig.width=7, fig.height=4, echo=FALSE, cache=TRUE}
+
+iterations <- 2*(10^4)
+score_vec2 <-  numeric(iterations) # vector for scores
+accepts <- 0 # to be updated
+current_perm <- samples[[length(samples)]] # to be updated 
+current_score <- scoring_function(current_perm)
+samples2 <- list()
+
+for (i in 1:iterations) {
+
+    prop_perm = current_perm
+    swap_positions = sample(nc, 2)
+    prop_perm[swap_positions] = prop_perm[rev(swap_positions)]
+
+    prop_score = scoring_function(prop_perm)
+    
+    if (runif(1, 0, 1) < exp(prop_score - current_score)) {
+      
+      current_perm = prop_perm
+      current_score = prop_score
+      accepts = accepts + 1
+      
+    }
+    
+    samples2[[length(samples2) + 1]] <- current_perm
+    score_vec2[i] = current_score
+      
+    # if (i %% 100 == 0) {
+    # 
+    #    cat("iteration", i, ": Score =", current_score)
+    # 
+    # }
+}
+
+plot(1:iterations, score_vec2, type = "l", lwd = 2, col = "steelblue",
+     xlab = "Iteration", ylab = "Score", 
+     main = "Scoring Progression of Metropolis with Uniform Pairwise swaps 
+     \nusing triplets for 20,000 Iterations")
+grid(col = "steelblue")
+
+cat("Acceptance rate =", accepts/iterations, ", Best score =", max(score_vec2))
+
+```
+
+```{r results='asis', fig.width=7, fig.height=5, echo=FALSE, cache=TRUE}
+
+deciphed_nums <-  samples2[length(samples2)][[1]][nums_cyp]
+deciphed_chars <- Alph[deciphed_nums]
+deciphed_text <- paste(deciphed_chars, sep = "", collapse = "")
+cat (deciphed_text)
+
+```
+
+This took significantly longer to run, even though I only used 20,000 iterations.
+The acceptance rate is good, and we achieve an increase in performance. The text is now much clearer. 
+The punctuation is still not great. 
+
+```{r results='asis', fig.width=7, fig.height=5, echo=FALSE, cache=TRUE, include=FALSE}
+
+# Design function to manually swap chosen letters
+
+char_swaper <- function(char1, char2, text) {
+
+  temporary_text <- chartr(paste0(char1, char2), "{}", text)
+  swapped_text <- chartr("{}", paste0(char2, char1), temporary_text)
+  
+  return(swapped_text)
+}
+
+manual_swaps <- list(c("K","F"), c("P","R"), c("Y","L"), c("-","'"), 
+                     c("3", "-"), c("?", "."), c("?", ")"), c(";", ")"), 
+                     c("D", "P"), c("P", "L"), c(")", "*"),  c("3", "2"), 
+                     c("Z", "2"), c("!", ":"), c("q", "O"), c("*", "!"))
+
+for (pair in manual_swaps) {
+  
+  deciphed_chars <- char_swaper(pair[1], pair[2], deciphed_chars)
+  
+}
+
+deciphed_text <- paste(deciphed_chars, sep = "", collapse = "")
+cat (deciphed_text)
+
+```
+
+**Comparison of Scoring function without KL Divergence Terms**
+
+In order to compare my results with the results of using the conditional log-likelihood scoring function, without KL divergence, we can repeat the pipeline without the KL-divergence terms. We can compare the final cipher and acceptance rates.
+
+```{r results='asis', fig.width=7, fig.height=4, echo=FALSE, cache=TRUE}
+
+scoring_function <- function(permutation) {
+  
+  n <- length(cyp)
+  all_pairs <- cbind(permutation[cyp][-n], permutation[cyp][-1])
+  div_sings <- permutation[cyp][-n] # only remove n'th subscript
+  
+  KL_singles <- KL(singles_cyp[permutation], singles)
+  KL_pairs <- KL(as.vector(pairs_cyp[permutation, permutation]), as.vector(pairs))
+  
+  
+  return(sum(l2[all_pairs]) - sum(l1[div_sings])) # removed the KL terms
+  
+}
+
+```
+
+Similarly to our pipeline with the KL divergence terms, we begin by running a Metropolis algorithm with uniform pair swaps, using the scoring function with only the pairs. We do this for a total of 100,000 iterations.
+
+```{r results='asis', fig.width=7, fig.height=4, echo=FALSE, cache=TRUE}
+
+iterations <- 10^5
+score_vec <-  numeric(iterations) # vector for scores
+accepts <- 0 # to be updated
+set.seed(600)
+current_perm <- sample(nc) # to be updated 
+current_score <- scoring_function(current_perm)
+samples <- list()
+
+
+for (i in 1:iterations) {
+  
+    prop_perm = current_perm
+    swap_positions = sample(nc, 2)
+    prop_perm[swap_positions] = prop_perm[rev(swap_positions)]
+
+    prop_score = scoring_function(prop_perm)
+    
+    if (runif(1, 0, 1) < exp(prop_score - current_score)) {
+      
+      current_perm = prop_perm
+      current_score = prop_score
+      accepts = accepts + 1
+      
+    }
+    
+    samples[[length(samples) + 1]] <- current_perm
+    score_vec[i] = current_score
+    
+    # if (i %% 10000 == 0) {
+    # 
+    #   cat("iteration", i, ": Score =", current_score)
+    # 
+    # }
+}
+
+plot(1:iterations, score_vec, type = "l", lwd = 2, col = "steelblue",
+     xlab = "Iteration", ylab = "Score", 
+     main = "Scoring Progression of Metropolis with Uniform Pairwise swaps 
+     \nwithout KL Divergence for 100,000 Iterations")
+grid(col = "steelblue")
+
+cat("Acceptance rate =", accepts/iterations, ", Best score =", max(score_vec))
+
+```
+
+Now we run 20,000 iterations using the same algorithm but updating our score function to use triplets. 
+
+```{r results='asis', fig.width=7, fig.height=4, echo=FALSE, cache=TRUE}
+
+scoring_function <- function(permutation) {
+  
+  decoded <- permutation[cyp]
+  n <- length(decoded)
+  
+  i_vals <- 1:(n - 2)
+  pair_indices <- cbind(decoded[i_vals], decoded[i_vals + 1])
+  triplet_indices <- cbind(decoded[i_vals], decoded[i_vals + 1], decoded[i_vals + 2])
+  
+  log_triplets <- log(triplets[triplet_indices])
+  log_pairs <- log(pairs[pair_indices])
+  
+  KL_singles <- KL(singles_cyp[permutation], singles)
+  KL_pairs <- KL(as.vector(pairs_cyp[permutation, permutation]), as.vector(pairs))
+  KL_triplets <- KL(as.vector(triplets_cyp[permutation, permutation, permutation]),
+                    as.vector(triplets))
+
+  
+  return(sum(log_triplets) - sum(log_pairs)) # removed the KL terms
+  
+}
+
+```
+
+
+```{r results='asis', fig.width=7, fig.height=4, echo=FALSE, cache=TRUE}
+
+iterations <- 2*(10^4)
+score_vec2 <-  numeric(iterations) # vector for scores
+accepts <- 0 # to be updated
+current_perm <- samples[[length(samples)]] # to be updated 
+current_score <- scoring_function(current_perm)
+samples2 <- list()
+
+for (i in 1:iterations) {
+
+    prop_perm = current_perm
+    swap_positions = sample(nc, 2)
+    prop_perm[swap_positions] = prop_perm[rev(swap_positions)]
+
+    prop_score = scoring_function(prop_perm)
+    
+    if (runif(1, 0, 1) < exp(prop_score - current_score)) {
+      
+      current_perm = prop_perm
+      current_score = prop_score
+      accepts = accepts + 1
+      
+    }
+    
+    samples2[[length(samples2) + 1]] <- current_perm
+    score_vec2[i] = current_score
+      
+    # if (i %% 100 == 0) {
+    # 
+    #    cat("iteration", i, ": Score =", current_score)
+    # 
+    # }
+}
+
+plot(1:iterations, score_vec2, type = "l", lwd = 2, col = "steelblue",
+     xlab = "Iteration", ylab = "Score", 
+     main = "Scoring Progression of Metropolis with Uniform Pairwise swaps 
+     \nusing triplets without KL Divergence for 100,000 Iterations")
+grid(col = "steelblue")
+
+cat("Acceptance rate =", accepts/iterations, ", Best score =", max(score_vec2))
+
+```
+
+Here too we can see that the 20,000 iterations using the triplets score function is beneficial in terms of the score. We can now examine the deciphered text:
+
+```{r results='asis', fig.width=7, fig.height=5, echo=FALSE, cache=TRUE}
+
+deciphed_nums <-  samples2[length(samples2)][[1]][nums_cyp]
+deciphed_chars <- Alph[deciphed_nums]
+deciphed_text <- paste(deciphed_chars, sep = "", collapse = "")
+cat (deciphed_text)
+
+```
+
+**The Original Text**
+
+Below is the text after I manually implemented a few letter swaps  - mostly based on simply reading the text, but also using https://www.opensourceshakespeare.org/views/plays/play_view.php?WorkID=juliuscaesar&Act=3&Scene=2&Scope=scene, to help with the phrases I was unfamiliar with and the act and scene numbers. Here I manually implemented only 11 swaps, compared to 16 for the version with KL divergence. (The swaps I implemented for each chain can be found in the attached code).
+
+```{r results='asis', fig.width=7, fig.height=5, echo=FALSE, cache=TRUE}
+
+# Design function to manually swap chosen letters
+
+char_swaper <- function(char1, char2, text) {
+
+  temporary_text <- chartr(paste0(char1, char2), "{}", text)
+  swapped_text <- chartr("{}", paste0(char2, char1), temporary_text)
+  
+  return(swapped_text)
+}
+
+manual_swaps <- list(c("P","B"), c("P","H"), c("!",";"), c(")","7"), 
+                     c("'", "-"), c("2", "-"), c("3", "Z"), c("6", "2"), 
+                     c("V", "O"), c("D", "G"), c("L", "G"))
+
+for (pair in manual_swaps) {
+  
+  deciphed_chars <- char_swaper(pair[1], pair[2], deciphed_chars)
+  
+}
+
+deciphed_text <- paste(deciphed_chars, sep = "", collapse = "")
+cat (deciphed_text)
+
+```
+
+**Conclusion**
+
+The Metropolis algorithm with uniformly selected pair swaps gives very good results. adding triplets frequencies to the scoring function did very much contribute to the performance. It does however take significantly longer to run, with much fewer iterations. Therefore, it is likely better for fine tuning, given time constraints. As for the comparison of the scoring functions with versus without KL divergence, I would argue that the version without the KL divergence terms gives slightly better results. The acceptance rate without KL divergence terms is much higher, which seems to be beneficial in this case. They both give very good deciphering. In terms of punctuation, the version without KL divergence makes less errors. In terms of the words, I would argue that they make about the same amount of errors. In either case, it's clear that the difficulty arises for capital letters and punctuation.
+
+Note: This is not an entirely fair comparison since the chains were initialized at different permutations. When I tried to implement my algorithm for choosing a good initial state (as I did for the version with KL divergence), I obtained terrible results. Therefore, I initialized the no-KL divergence version at a random state that I previously saw performed well. Trying to initialize them both at the same state also gave bad results for at least one of them (It was interesting to see how sensitive the chains were to the initial state even when letting them run for 1,000,000 iterations). Moreover, I used the final state of the chain rather the state that maximized the score. Perhaps using the permutation that maximized the score would have produces different results. 
+
+\newpage
+
+## Solution 2
+
+**Bootstrapping cluster analysis - Paper Summary**
+
+The paper deals with the issue of inference from gene clustering in DNA microarray studies. The authors propose a Bootstrap methodology to statistically assess the reliability of gene clustering.
+
+*Background*
+
+In the article, clustering refers to:
+
+1)  grouping of genes, which can be predefined or based on data.
+2)  structuring genes to represent distance measures between them.
+
+The authors describe the process of performing a cluster analysis as follows:
+
+$$
+y \rightarrow \hat{r} \rightarrow \hat{C}
+$$ 
+
+Where y is our data, r is the relative gene expression (w.r.t some trait/attribute) and C is the discrete clustering structure. Then, $\hat{C}$ is some transformation of $\hat{r}$, which depends on the clustering algorithm we use. The authors describe three types of clustering algorithms, and claim that the Bootstrap method they introduce applies well to all three clustering methods. The method they focus on in the paper is profile based clustering, in which cluster labels are pre-defined and genes are clustered based on their correlation with fixed target profiles.
+
+The authors assume that given the real $r$, we could calculate the real $C$. However, since they only observe $\hat{r} \rightarrow \hat{C}$, they wish to produce a reliability measure for $C$.
+
+*Estimating r*
+
+The relative gene expression $\hat{r}$ is estimated using a standard Analysis of Variance (ANOVA) model:
+
+$$
+y_{ijkg} = \mu +A_i + D_j + (AD)_{ij} +  G_g + (AG)_{ig} + (VG)_{kg} + (DG)_{jg} + \epsilon_{ijkg}
+$$
+
+where $y_{ijkg}$ is the measured intensity from array i, dye j, variety k (e.g., case-control, sick-healthy or time dependent measures) and gene g. It is assumed that $\epsilon_{ijkg} \overset{iid}{\sim} F(0, \sigma^2)$.
+
+The effect of interest to the authors is the $Gene \times Variety$ interaction, as the rest of the effects are not of a biological nature. In other words, $\hat{r}$ represents differences in gene expression across different varieties.
+
+Typically, Expression is measured using ratios, i.e., $\frac{\text{Expression in } V_1}{\text{Expression in } V_0}$. The authors however use ANOVA as described above, in order to account for other sources of variation. The ANOVA model also enables error estimation.
+
+*Bootstrap Clustering Algorithm*
+
+The proposed Bootstrap clustering algorithm is given as follows:
+
+- Create B Bootstrap samples by re-sampling from the empirical noise distribution. For the ANOVA model, a Bootstrap observation is given by:
+
+$$
+y^*_{ijkg} = \hat{\mu} + \hat{A}_i + \hat{D}_j + (\widehat{AD})_{ij} +  \hat{G}_g + (\widehat{AG})_{ig} + (\widehat{VG})_{kg} + (\widehat{DG})_{jg} + \epsilon^*_{ijkg}
+$$
+
+Where estimates are taken from the original fitted ANOVA model and $\epsilon^*_{ijkg}$ are resampled from $\hat{F}$, which is the empirical noise distribution obtained from the re-scaled model residuals.
+
+- For each Bootstrap sample, perform the clustering procedure: $y^* \rightarrow \hat{r}^* \rightarrow \hat{C}^*$.
+
+- For each gene, use the obtained $\mathbf{\hat{C}^*}$ to calculate a reliability measure for $C$. This is done by checking whether a specific gene is clustered similarly to its clustering in the original analysis, for $\ge (1-\alpha)\%$ of the Bootstrap clusters.
+
+- Genes that satisfy the above are declared "$(1-\alpha)\%$ stable".
+
+*Data and Methods*
+
+The authors display the use of their Bootstrap clustering algorithm on data taken from Chu *et al.*, who use a profile based clustering algorithm to study gene expression in yeast during meiosis and spore formation.
+
+The varieties in Chu *et al.* are measures across 6 time points + baseline. As the study takes interest in gene expression in yeast during spore formation, genes that do not show any increase in expression (beyond a specific threshold) are filtered out of the analysis. The authors of the Bootstrap clustering analysis paper, use a Bootstrap filtering method. They construct 99% Bootstrap Confidence intervals based on 10,000 Bootstrap samples, for $(\widehat{VG})_{kg} - (\widehat{VG})_{0g}, \quad k=1,\dots,6, \quad g=1,\dots,6118$, which is the estimated difference in expression between time point $k$ and baseline, at gene $g$. Estimates of expression are obtained using an ANOVA model, as described above. Genes are then filtered out if: 1) no estimate $(\widehat{VG})_{kg} - (\widehat{VG})_{0g}  > 0, \quad k=1,\dots,6$ or all time points confidence intervals contain 0.
+
+They then perform a clustering analysis on the genes that pass the filtering - to obtain $\hat{C}$.
+Genes are clustered into 7 distinct predefined profiles (based on correlations with hand selected target genes). Genes that have low correlation with all profile targets (beyond a certain threshold) are not clustered - this is the same methodology as in Chu *et al.*
+
+Finally, they implement their proposed Bootstrap algorithm, as described above, to assess how many genes from the original clustering are "95% stable" and "80% stable" within each of the 7 profiles.
+They use 499 Bootstrap samples.
+
+The authors also use the results of the Bootstrap clustering to examine the correlation between pairs of profiles.
+
+*Results*
+
+- The Bootstrap filtering method described above produces significantly more genes as input (compared to the threshold method used in Chu *et al.*) to the clustering analysis (approximately 2 times as many). As a result, more genes are clustered.
+
+- Significantly less (overall and within each profile cluster) of the clustered genes maintain "80% stability", and even less maintain "95% stability". The "95% stable" genes are a subset of the clusters obtained by Chu *et al.*, with the exception of 7 genes which were not clustered by Chu *et al.*, i.e., were pre-filtered out of the analysis.
+
+- Many pairs of profiles are highly correlated. Specifically, profiles 4 and 5 have the highest correlations. The authors state that a large proportion of the genes grouped to one of these profiles in the original analysis, were clustered to the other profile for more than 5% of Bootstrap iterations, indicating that there may be large overlap in the expression patterns of these profiles. They note that more genes in profile 4 would have likely maintained "95% stability" if we were to remove profile 5. 
+
+**Notes on the Discussion**
+
+In the first paragraph of the discussion section, the authors state that Efron's critique of Felsenstien's paper is valid here as well, as Felsenstein's methodology deals with a similar issue - inference from hierarchical clustering using Bootstrap. The authors try to steer clear of this critique by stating that they do not mean to infer "confidence" or "significance" of the clusters, in the statistical meaning, but rather wish to approximate the confidence using their definition of "stability". The authors treat this issue as more of a term-technicality, however their "stability" measure is still being used as a form of inference for gene clustering, that is likely misinterpreted as a confidence level by researchers who use this method.
+
+**Relation to Course Topics**
+
+In the article, the authors propose a semi-parametric Bootstrap methodology for estimating the reliability of gene clustering in DNA microarray studies. We discussed this form of semi-parametric Bootstrap for regression problems at the beginning of the course. The paper's methodology resembles that of Felsensteins in that:
+
+1) Both attempt to infer the reliability of a discrete clustering structure $C$. For Felsenstein this is the phylogeny tree and its clades - hierarchical clustering. For the current paper, this is profile based clusters of genes.
+
+2) Both models assume that given the real $r$, we can calculate the real $C$. For Felsenstein, this is $\pi$ and $Tree$.
+
+3) Both papers propose Bootstrap methodologies for the inference of properties of the distribution of $\hat{C}$ around $C$ from the distribution of $\hat{C}^*$ around $\hat{C}$.
+ 
+Efron's critique is indeed valid here, because, as with the phylogeny trees, we are dealing with a complicated discrete structure, which has the potential of having complex boundaries between regions of our data's geometric space, which define varying clustering configurations. Efron, *et al.* describe this concept very well in their 1996 paper *"Bootstrap confidence levels for phylogenetic trees"* To summarize them while generalizing to the issue at hand, the statistic $\hat{C}$, be it the gene profile based clustering estimate or an observed phylogeny tree, is a discrete structure, which does not change smoothly as a function of our data, but rather is constant within large regions of our space, and then changes discontinuously as certain boundaries are crossed. This is exactly the issue that Efron's critique of Felzenstein's paper touches on, and this is exactly the reason he implements $BC_a$ in his algorithm - to correct for the potential curvature of the boundaries. Therefore, Efron's critique is valid here as well.
+
+Note: The pre-filtering Bootstrap algorithm used in the article is Non-parametric Bootstrap, and Efron's critique is not relevant to this aspect of their analysis. 
+
+\newpage
+
+## Solution 3
+
+a) We define $\hat{\psi}_\lambda = \hat{\psi} + \lambda \cdot \hat{se}(\hat{\psi})$, and search for $\lambda$, such that $\mathbf{P}(\psi \le \hat{\psi}_\lambda) = 1 - \alpha$. Lets first discuss the calibration algorithm:
+
+$$
+\mathbf{P}(\psi \le \hat{\psi}_\lambda) \overset{\text{plug-in}}{\approx} 
+\mathbf{P}_{\hat{F}}(\hat{\psi} \le \hat{\psi}^*_\lambda), \,\
+\text{where} \,\ \hat{\psi}^*_\lambda = \hat{\psi}^* + \lambda \cdot \hat{se}(\hat{\psi}^*)
+\,\ \text{and} \,\ \hat{F} \,\ \text{is the empirical distribution of } \,\ \psi
+$$
+
+Note: If we can obtain a good estimator $\hat{se}(\hat{\psi})$ from our original data, for example if $\hat{\psi} = \bar{X}$, then we can use this: $\hat{\psi}^*_\lambda = \hat{\psi}^* + \lambda \cdot \hat{se}(\hat{\psi})$. Lets assume for now that this is not the case. 
+
+$\rightarrow$ We first take $B$ Bootstrap samples from our original data and calculate 
+
+$\hat{\psi}^*_b$ from each $b = 1,\dots,B$
+
+$\rightarrow$ For each Bootstrap sample, we then take another layer of $B_2$ samples, which we use to calculate
+$\large\hat{se}(\hat{\psi}^*_b) = \sqrt{\frac{1}{B_2 - 1} \sum^{B_2}_{b_2 = 1}(\hat{\psi}^{**}_{b,b2} - \hat{\psi}^*_b)^2}$
+
+$\rightarrow$ Finally, we search for $\hat{\lambda}$:
+We choose $\hat{\lambda}$ such that $\large \frac{1}{B}\sum^B_{b=1} \mathbb{I}_{\{ \hat{\psi} \le \hat{\psi}^*_b +\lambda \cdot \hat{se}(\hat{\psi}^*_b) \}} = 1- \alpha$. 
+
+Then we can do the same for $\mathbf{P}(\psi \le \hat{\psi}_\lambda) = \alpha \approx \mathbf{P}_{\hat{F}}(\hat{\psi} \le \hat{\psi}^*_\lambda)$, and we obtain $\mathbf{P}_{\hat{F}}(\hat{\psi}^*_{\hat{\lambda}_2} \le \hat{\psi} \le \hat{\psi}^*_{\hat{\lambda}_1}) = 1-2\alpha$, where $\mathbf{P}_{\hat{F}}(\hat{\psi} \le \hat{\psi}^*_{\hat{\lambda}_2}) = \alpha$
+and $\mathbf{P}_{\hat{F}}(\hat{\psi} \le \hat{\psi}^*_{\hat{\lambda}_1}) = 1 - \alpha$.
+
+Which implies that
+
+$$
+\Rightarrow \mathbf{P}_{\hat{F}}(\hat{\psi} \le \hat{\psi}^* + {\hat{\lambda}_2} \cdot \hat{se}(\hat{\psi}^*)) 
+= \mathbf{P}_{\hat{F}}\left(
+\frac{\hat{\psi} - \hat{\psi}^*}{\hat{se}(\hat{\psi}^*)} \le {\hat{\lambda}_2} \right)
+= \mathbf{P}_{\hat{F}}\left(
+- \frac{\hat{\psi} - \hat{\psi}^*}{\hat{se}(\hat{\psi}^*)} \ge - {\hat{\lambda}_2} \right)
+= \mathbf{P}_{\hat{F}}\left(
+\frac{\hat{\psi}^* - \hat{\psi}}{\hat{se}(\hat{\psi}^*)} \ge - {\hat{\lambda}_2} \right) = \alpha
+$$
+
+Similarly
+
+$$
+\Rightarrow \mathbf{P}_{\hat{F}}(\hat{\psi} \le \hat{\psi}^* + {\hat{\lambda}_1} \cdot \hat{se}(\hat{\psi}^*))
+= \mathbf{P}_{\hat{F}}\left(
+\frac{\hat{\psi} - \hat{\psi}^*}{\hat{se}(\hat{\psi}^*)} \le {\hat{\lambda}_1} \right)
+= \mathbf{P}_{\hat{F}}\left(
+-\frac{\hat{\psi} - \hat{\psi}^*}{\hat{se}(\hat{\psi}^*)} \ge -{\hat{\lambda}_1} \right)
+= \mathbf{P}_{\hat{F}}\left(
+\frac{\hat{\psi}^* - \hat{\psi}}{\hat{se}(\hat{\psi}^*)} \ge -{\hat{\lambda}_1} \right) = 1 - \alpha
+$$
+
+Now recall that Bootstrap-t is constructed as follows:
+
+Define $z^*_b = \frac{\hat{\psi}^*_b - \hat{\psi}}{\hat{se}(\hat{\psi}^*)}, \quad b = 1,\dots,B$. Then we take 
+$\hat{t}_\alpha$ and $\hat{t}_{1-\alpha}$, to be the $\alpha$'th and $(1-\alpha)$'th percentiles of $z^*_1,\dots,z^*_B$.
+
+Then, by definition of Bootstrap-t: $\hat{t}_{1-\alpha} = - \hat{\lambda}_2$ and  $\hat{t}_{\alpha} = - \hat{\lambda}_1$, and we obtain a Bootstrap-t confidence interval.
+
+
+b) If We instead define $\hat{\psi} = \hat{\psi} + \lambda$, then $\mathbf{P}(\psi \le \hat{\psi} + \lambda) = 1 - \alpha \approx \mathbf{P}_{\hat{F}}(\hat{\psi} \le \hat{\psi}^* + \lambda)$, which is equivalent to using (2) $\hat{\psi}_\lambda = \hat{\psi} + \lambda \cdot \hat{se}(\hat{\psi})$ but constraining $\hat{se}(\hat{\psi}) = 1$.
+The first layer again serves to estimate $\hat{\psi}^*_b, \quad b = 1,\dots,B$, however this time we dont need to estimate $\hat{se}$, so there is no need for a second layer of Bootstrap.
+
+Then we calculate $\large \hat{\lambda} = \{\lambda: \frac{1}{B} \sum^B_{b=1} \mathbb{I}_{\{ \hat{\psi} \le \hat{\psi}^*_b +\lambda\}} = 1 - \alpha\}$
+
+Then we apply the same algorithm for $\mathbf{P}(\psi \le \hat{\psi} + \lambda) = \alpha$ and obtain the estimates 
+$(\hat{\lambda}_1, \hat{\lambda}_2)$
+
+As we discussed in class and as is mentioned in the book, the estimates of (1) and (2) also have different theoretical implications: while (1) produces 1'st order confidence intervals $\mathcal{O}(n^{-1/2})$, (2) produces 2'nd order confidence intervals $\mathcal{O}(n^{-1})$, in terms of accuracy ((2) is considerd more accurate).
+
+*scaling the data*
+
+We scale our data by a constant $c$, and assume that $\hat{\psi} = \bar{X}$.
+
+First note that for both (1) and (2), there is no need for a second layer of Bootstrap, since we can use $\hat{se}(\hat{\psi})$.
+
+Now lets examine how (1) and (2) are affected by the scaling:
+
+- $\hat{\psi}_c = \frac{1}{n} \sum^n_{i=1} c \cdot x_i = c \cdot \bar{x}$ is simply the mean scaled by c $\Rightarrow \hat{\psi}^{*(c)}_b = c \cdot \hat{\psi}^*_b$
+
+- $\hat{se}(\hat{\psi}_c) = \hat{se}(c \cdot \bar{x}) = \sqrt{\widehat{\mathbb{V}ar}(c \cdot \bar{x})} = \sqrt{c^2\widehat{\mathbb{V}ar}(\bar{x})} = c \cdot \hat{se}(\hat{\psi})$
+
+Then we can see that scaling by c scales both $\hat{\psi}$ and $\hat{se}(\hat{\psi})$ by c.
+
+For (1) $\hat{\psi} = \hat{\psi} + \lambda$, we have:
+
+$$
+\mathbf{P}_{\hat{F}}(\hat{\psi} \le \hat{\psi}^* + \lambda) 
+= \mathbf{P}_{\hat{F}}(\hat{\psi} - \hat{\psi}^* \le \lambda)
+= \mathbf{P}_{\hat{F}}(c \, (\hat{\psi} - \hat{\psi}^*) \le c\lambda)
+= \mathbf{P}_{\hat{F}}(\hat{\psi}_c - \hat{\psi}^{*(c)} \le c\lambda)
+$$
+
+For (2) $\hat{\psi}_\lambda = \hat{\psi} + \lambda \cdot \hat{se}(\hat{\psi})$:
+
+$$
+\mathbf{P}_{\hat{F}}(\hat{\psi} \le \hat{\psi}^* + \lambda \cdot \hat{se}(\hat{\psi})) 
+= \mathbf{P}_{\hat{F}}(\frac{1}{c}\hat{\psi}_c - \frac{1}{c}\hat{\psi}^{*(c)} \le \frac{\lambda}{c} \cdot \hat{se}(\hat{\psi}_c))
+= \mathbf{P}_{\hat{F}} \left( \frac{\hat{\psi}_c - \hat{\psi}^{*(c)}}{\hat{se}(\hat{\psi}_c)} \le \lambda \right) 
+$$
+
+**Conclusion:**
+
+For $\hat{\psi} = \bar{x}$, $\lambda$ in (2) is invariant to scaling of the data, while $\lambda$ in (1) is not.
+
+\newpage
+
+## Solution 4
+
+**Brief Explanation of the methods**
+
+Our data consists of n time points $y_t, \quad t = 1,\dots,n$. We then initialize our data by subtracting the mean from all observations, to obtain $z_t = y_t - \bar{y}$. In both methods, we fit an Autoregression model (I will describe the methods using AR(2)) to the data in order to estimate the coefficients $\vec{\beta} = (\beta_1, \beta_2)^T$. The underlying assumptions of the Autoregression model are as follows: 
+
+$$
+z_u = \beta_1z_{u-1} + \beta_2z_{u-2} + \epsilon_u, \quad u = 3,\dots,n  
+\text{ and } \epsilon \sim F \text{ with } \mathbb{E}_F[\epsilon] = 0
+$$
+
+Then, the methods differ in terms of the resampling techniques that they perform to estimate the standard errors of the estimates: $\hat{se}(\hat{\beta}_1), \, \hat{se}(\hat{\beta}_2)$.
+
+*Semi-parametric Bootstrap*
+
+Using the estimates $(\hat{\beta_1}, \hat{\beta_2})^T$ obtained from the fitted Autoregression model on the original data, we calculate the error estimates $\hat{\epsilon}_u = z_u -\hat{\beta}_1z_{u-1} - \hat{\beta}_2z_{u-2}$. By doing so, we obtain the empirical distribution $\hat{F}$. We then take B Bootstrap samples, where each sample is comprised of the following:
+
+$$
+(z_1, \, z_2, \, 
+z^*_3 = \hat{\beta}_1z_{2} + \hat{\beta}_2z_{1} + \epsilon^*_3, \, 
+z^*_4 = \hat{\beta}_1z^*_{3} + \hat{\beta}_2z_{2} + \epsilon^*_4, \dots, \, 
+z^*_n = \hat{\beta}_1z^*_{n-1} - \hat{\beta}_2z^*_{n-2} + \epsilon^*_n)
+$$
+
+In other words, we resample from the empirical distribution of the noise, obtained from the original model. For each Bootstrap sample, we fit a new Autoregression model in order to obtain estimates $(\hat{\beta}^{*(b)}_{1}, \hat{\beta}^{*(b)}_2)^T, \quad b = 1,\dots,B$. The standard error is then calculated based on the Bootstrap estimates. 
+
+*Non-parametric Bootstrap Blocks*
+
+The standard error of the estimates is calculated by resampling blocks (observations from consecutive time points) of size $l$ from the original series. for each resampling iteration $1,\dots,B$, We resample k blocks, such that $n \approx k \cdot l$, so we obtain a similar length series. For each Bootstrap sample, we then fit an Autoregression model and obtain estimates $(\hat{\beta}^{*(b)}_{1}, \hat{\beta}^{*(b)}_2)^T, \quad b = 1,\dots,B$. The standard error is then calculated based on the Bootstrap estimates.
+
+**Semi-parametric and Non-parametric Bootstrap Analyses**
+
+The data consists of 98 measures of the water level (measured in feet) of Lake Huron between the years 1875-1972. The mean level over the entire period is approximately 579. Below is a visualization of the original time series. 
+
+```{r results='asis', fig.width=7, fig.height=3.6, echo=FALSE, cache=TRUE}
+
+plot(LakeHuron, lwd = 2, type = "b", col = "steelblue", pch = 16,
+     main = "Water Level at Lake Huron (1875-1972)",
+     xlab = "Year", ylab = "Water Level (Feet)")
+abline(h = mean(LakeHuron), col = "deeppink4", lwd = 1.5, lty = 2)
+legend(x = 1873, y = 578, box.col = "white",
+       legend = paste("Mean level = ", round(mean(LakeHuron), 3)))
+
+```
+
+We begin by transforming the data to from $y \rightarrow z: z_t = y_t - \bar{y}, \quad t = 1,\dots,n$
+
+```{r results='asis', fig.width=7, fig.height=5, echo=FALSE, cache=TRUE}
+
+series <- LakeHuron - mean(LakeHuron)
+names(series) <- c(1875:1972)
+model_AR1 <-  ar(series, order.max = 1, aic = F)
+coeffs1 <- model_AR1$ar
+model_AR2 <-  ar(series, order.max = 2, aic = F)
+coeffs2 <- model_AR2$ar
+
+cat("\nOriginal sample AR(1) coefficients:", coeffs1, "\n,")
+cat("Original sample AR(2) coefficients:", coeffs2[1], "and", coeffs2[2], "\n")
+
+```
+
+
+```{r results='asis', fig.width=7, fig.height=5, echo=FALSE, cache=TRUE}
+
+# Semi-parametric Bootstrap
+
+B <- 2000
+AR1_SP <- numeric(B)
+AR21_SP <- numeric(B)
+AR22_SP <- numeric(B)
+errors1 <- model_AR1$resid[-1]
+errors2 <- model_AR2$resid[-c(1, 2)]
+  
+for (b in 1:B) {
+
+  Boot_series1 <- numeric(length(series))
+  Boot_series2 <- numeric(length(series))
+  
+  Boot_series1[1] = series[1]
+  Boot_series2[1:2] = series[1:2]
+  
+  for (z in 2:length(series)) {
+    
+    
+    Boot_series1[z] = coeffs1[1]*Boot_series1[z-1] + sample(errors1, 1)
+    
+  }
+  
+  AR1_SP[b] = ar(Boot_series1, order.max = 1, aic = F)$ar
+    
+  
+  for (z in 3:length(series)) {
+    
+    Boot_series2[z] = coeffs2[1]*Boot_series2[z-1] + coeffs2[2]*Boot_series2[z-2] + sample(errors2, 1)
+    
+  }
+  
+  AR21_SP[b] = ar(Boot_series2, order.max = 2, aic = F)$ar[1]
+  AR22_SP[b] = ar(Boot_series2, order.max = 2, aic = F)$ar[2]
+  
+}  
+
+# cat("\nse estimate for AR(1) based on Semi-parametric Bootstrap:", sd(AR1_SP), "\n")
+# cat("se estimates for AR(2) based on Semi-parametric Bootstrap:", sd(AR21_SP), sd(AR22_SP))
+
+```
+
+I use 2000 Bootstrap samples for both Semi-parametric and Non-parametric Bootstrap. 
+In the book, they use blocks of size 3 for Non-parametric Bootstrap, however they do not justify this choice theoretically. Therefore, I will compare the standard error estimates across a few block sizes for both models. 
+
+```{r results='asis', fig.width=7, fig.height=5, echo=FALSE, cache=TRUE}
+
+# Non-parametric Bootstrap Blocks
+
+B = 2000
+block_sizes = c(3:5)
+
+blocks_3 = as.integer(length(series)/3) + 1 # 1 extra observation
+blocks_4 = as.integer(length(series)/4) + 1 # 2 extra observations
+blocks_5 = as.integer(length(series)/5) + 1 # 2 extra observations
+
+AR1_NP3 <- numeric(B)
+AR1_NP4 <- numeric(B)
+AR1_NP5 <- numeric(B)
+
+AR21_NP3 <- numeric(B)
+AR22_NP3 <- numeric(B)
+AR21_NP4 <- numeric(B)
+AR22_NP4 <- numeric(B)
+AR21_NP5 <- numeric(B)
+AR22_NP5 <- numeric(B)
+
+for (i in block_sizes) {
+  
+  samp_index <- 1:(length(series) - i + 1)
+  
+  blocks_needed <- switch(as.character(i),
+                          "3" = blocks_3,
+                          "4" = blocks_4,
+                          "5" = blocks_5)
+  
+  for (b in 1:B) {
+    
+    block_starts <- sample(samp_index, blocks_needed, replace = TRUE)
+    
+    boot_blocks <- lapply(block_starts, function(start) {
+      
+      series[start:(start + i - 1)]
+      
+    })
+    
+    Boot_series <- unlist(boot_blocks)
+    
+    if (i == 3) {
+      
+      AR1_NP3[b] <- ar(Boot_series, order.max = 1, aic = FALSE)$ar
+      AR21_NP3[b] <- ar(Boot_series, order.max = 2, aic = FALSE)$ar[1]
+      AR22_NP3[b] <- ar(Boot_series, order.max = 2, aic = FALSE)$ar[2]
+      
+    } else if (i == 4) {
+      
+      AR1_NP4[b] <- ar(Boot_series, order.max = 1, aic = FALSE)$ar
+      AR21_NP4[b] <- ar(Boot_series, order.max = 2, aic = FALSE)$ar[1]
+      AR22_NP4[b] <- ar(Boot_series, order.max = 2, aic = FALSE)$ar[2]
+      
+    } else {
+      
+      AR1_NP5[b] <- ar(Boot_series, order.max = 1, aic = FALSE)$ar
+      AR21_NP5[b] <- ar(Boot_series, order.max = 2, aic = FALSE)$ar[1]
+      AR22_NP5[b] <- ar(Boot_series, order.max = 2, aic = FALSE)$ar[2]
+      
+    }
+    
+  }
+  
+}
+
+```
+
+```{r results='asis', fig.width=7, fig.height=5, echo=FALSE, cache=TRUE}
+
+# The se calculations for the block Bootstrap include the corrections presented in the book
+# for differing lengths between block bootstrap samples and the original samples 
+ 
+table_data3 <- data.frame(c("Semi-parametric", 
+                            "Non-parametric - size 3 blocks", 
+                            "Non-parametric - size 4 blocks", 
+                            "Non-parametric - size 5 blocks"),
+                          c(sd(AR1_SP), sqrt((blocks_3*3)/length(series))*sd(AR1_NP3),
+                            sqrt((blocks_4*4)/length(series))*sd(AR1_NP4), 
+                            sqrt((blocks_5*5)/length(series))*sd(AR1_NP5)))
+
+table_data4 <- data.frame(c("Semi-parametric", 
+                            "Non-parametric - size 3 blocks", 
+                            "Non-parametric - size 4 blocks", 
+                            "Non-parametric - size 5 blocks"),
+                          c(sd(AR21_SP), sqrt((blocks_3*3)/length(series))*sd(AR21_NP3),
+                            sqrt((blocks_4*4)/length(series))*sd(AR21_NP4), 
+                            sqrt((blocks_5*5)/length(series))*sd(AR21_NP5)), 
+                          c(sd(AR22_SP), sqrt((blocks_3*3)/length(series))*sd(AR22_NP3),
+                            sqrt((blocks_4*4)/length(series))*sd(AR22_NP4), 
+                            sqrt((blocks_5*5)/length(series))*sd(AR22_NP5)))
+
+kable(table_data3, format = "pipe", align = c("l", "c"),
+      col.names = c("Bootstrap Method", 
+                    "Bootstrap se estimate for AR(1) coefficient"),
+      caption = "AR(1) Model standard error estimates for SP and NP Bootstrap")
+
+kable(table_data4, format = "pipe", align = c("l", "c", "c"),
+      col.names = c("Bootstrap Method", 
+                    "Bootstrap se estimate for 1'st AR(2) coefficient",
+                    "Bootstrap se estimate for 2'nd AR(2) coefiicient"),
+      caption = "AR(2) Model standard error estimates for SP and NP Bootstrap")
+
+```
+
+**Conclusion**
+
+Based on the Bootstrap analysis of both models, I conclude that the AR(2) model is better. This is supported by the fact that in AR(2), $|\,{\hat{\beta}_2}\,| > 2 \cdot \hat{se}_{\,Boot(2000)}(\hat{\beta}_2)$ in both the Semi-parametric Bootstrap and the Non-parametric block Bootstrap, across all examined block sizes. The 1'st order coefficient is significant for both the AR(1) and AR(2) model (here too for both the Semi-parametric and Non-parametric Bootstraps). Since both coefficients are significant in the AR(2) model, we conclude that for the Lake Huron data, it is beneficial to use an AR(2) model rather than an AR(1) model.
+
+Note: After applying the standard error correction recommended in the book to correct for the added observations in the block method, the standard error estimates did not differ much among the Non-parametric approaches, for different block sizes, and were overall relatively similar to those obtained using Semi-parametric Bootstrap. For the AR(1), they were slightly larger and for AR(2) they tend to be slightly smaller. 

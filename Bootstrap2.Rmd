@@ -1,0 +1,407 @@
+---
+title: "Bootstrap HW2 - Yoni Green"
+output:
+  pdf_document: default
+  html_document:
+    df_print: paged
+date: "May 8, 2025"
+header-includes:
+- \usepackage{amsmath}
+- \usepackage{booktabs}
+- \usepackage{xcolor}
+- \usepackage{tikz}
+---
+
+# Solution 1
+
+```{r results='asis', fig.width=12, fig.height=5, dpi=300, echo=FALSE, cache=TRUE}
+
+repetitions <- 100
+n <- 20
+psy <- 1
+B <- 1000
+C2 <- (n - 1)/n
+
+# a)
+
+Boot_vars <- rep(NA, repetitions)
+Jack_vars <- rep(NA, repetitions)
+
+# b)
+
+Boot_square_vars <- rep(NA, repetitions)
+Jack_square_vars <- rep(NA, repetitions)
+
+for (i in 1:repetitions) {
+  
+  samp <- rnorm(n = n, mean = psy, sd = 1)
+  
+  # Bootstrap estimates
+  
+  Boot_means <- rep(NA, B)
+  Boot_square_means <- rep(NA, B)
+  
+  for (b in 1:B) {
+    
+    Boot_samp <- sample(samp, n, replace = T)
+    Boot_means[b] <- mean(Boot_samp)
+    Boot_square_means[b] <- (mean(Boot_samp))^2
+    
+  }
+  
+  Boot_vars[i] <- var(Boot_means)
+  Boot_square_vars[i] <- var(Boot_square_means)
+  
+  # Jackknife estimates 
+  
+  Jack_means <- rep(NA, n)
+  Jack_square_means <- rep(NA, n)
+  
+  for (j in 1:n) {
+    
+    Jack_samp <- samp[-j]
+    Jack_means[j] <- mean(Jack_samp)
+    Jack_square_means[j] <- (mean(Jack_samp))^2
+  }
+  
+  
+  Jack_vars[i] <- C2 * sum((Jack_means- mean(Jack_means))^2)
+  Jack_square_vars[i] <- C2 * sum((Jack_square_means - mean(Jack_square_means))^2)
+
+}
+
+```
+
+a) Estimates of $\mathbb{V}\text{ar}(\hat{\psi})$ for $\hat{\psi} = \bar{X}$
+
+```{r results='asis', fig.width=12, fig.height=5, dpi=300, echo=FALSE, cache=TRUE}
+
+message("Mean and SE of Bootstrap variance estimates: [", round(mean(Boot_vars), 3), ", ",  round(sd(Boot_vars), 3), "]")
+        
+message("Mean and SE of Jackknife variance estimates: [", round(mean(Jack_vars), 3), ", ",  round(sd(Jack_vars), 3), "]")
+
+```
+
+b) Estimates of $\mathbb{V}\text{ar}(\hat{\psi})$ for $\hat{\psi} = \bar{X}^2$
+
+```{r results='asis', fig.width=12, fig.height=5, dpi=300, echo=FALSE, cache=TRUE}
+
+message("Mean and SE of Bootstrap variance estimates: [", round(mean(Boot_square_vars), 3), ", ",  round(sd(Boot_square_vars), 3), "]")
+        
+message("Mean and SE of Jackknife variance estimates: [", round(mean(Jack_square_vars), 3), ", ",  round(sd(Jack_square_vars), 3), "]")
+
+```
+
+**Intuition behind results**
+
+For the good estimator $\hat{\psi} = \bar{X}$, the Jackknife seems to give a more accurate estimate (when compared to the true variance, i.e., $\mathbb{V}ar(\hat{\psi}) = \mathbb{V}ar(\bar{X}) = \frac{1}{20} = 0.05$). The Jackknife however tends to have slightly higher SE.
+For the bad estimator $\hat{\psi} = \bar{X}^2$, the Bootstrap tends to give lower estimates with significantly lower SE than the Jackknife.
+This could be due to the fact that for Bootstrap, more extreme values may tend to be underrepresented in the empirical dist., and therefore, it can underestimate the variance. Jackknife on the other hand, leaves one observation out at every iteration and therefore, for very small samples, may give more accurate estimates. Its SE is higher though, since iterations where extreme values are kept/removed can cause larger fluctuations in the variance in the estimates obtained between iterations. This is amplified with the bad estimator, because the extremity of values is enhanced.
+
+# Solution 2
+
+```{r results='asis', fig.width=12, fig.height=5, dpi=300, echo=FALSE, cache=TRUE}
+
+repetitions <- 100
+n <- 20
+B1 <- 1000
+B2 <- 25
+
+Standard_z <- rep(NA, repetitions)
+Boot_t <- rep(NA, repetitions)
+Boot_percentile <- rep(NA, repetitions)
+
+for (i in 1:repetitions) {
+  
+  samp <- rexp(n = n, rate = 1)
+  
+  # standard confidence interval - using Z
+  
+  Standard_lower <- mean(samp) - (1.96*(sd(samp)/sqrt(n)))
+  Standard_Upper <- mean(samp) + (1.96*(sd(samp)/sqrt(n)))
+  
+  if (Standard_lower > 1) {
+    
+    Standard_z[i] <- "Lower"
+  }
+  
+  else if (Standard_Upper < 1) {
+    
+    Standard_z[i] <- "Higher"
+    
+  }
+  
+  else {
+    
+    Standard_z[i] <- "Within"
+    
+    }
+  
+  
+  # Bootstrap-t
+  
+  Boot_means <- rep(NA, B1)
+  Boot_se <- rep(NA, B1)
+  
+  for (b in 1:B1) {
+    
+    Boot_samp1 <- sample(samp, n, replace = T)
+    Boot_means[b] <- mean(Boot_samp1)
+    
+    Boot_means2 <- rep(NA, B2)
+    
+    for (b2 in 1:B2) {
+      
+      Boot_samp2 <- sample(Boot_samp1, n, replace = T)
+      Boot_means2[b2] <- mean(Boot_samp2)
+      
+    }
+    
+    Boot_se[b] <- sd(Boot_means2)
+  }
+  
+  Boot_t_scores <- (Boot_means - mean(Boot_means))/Boot_se
+  Boot_t_quants <- quantile(Boot_t_scores, c(0.025, 0.975))
+  Boot_t_lower <- mean(samp) - Boot_t_quants[2] * (sd(samp)/sqrt(n))
+  Boot_t_upper <- mean(samp) - Boot_t_quants[1] * (sd(samp)/sqrt(n))
+    
+  if (Boot_t_lower > 1) {
+    
+    Boot_t[i] <- "Lower"
+  }
+  
+  else if (Boot_t_upper < 1) {
+    
+    Boot_t[i] <- "Higher"
+    
+  }
+  
+  else {
+    
+    Boot_t[i] <- "Within"
+    
+  }
+  
+  # Bootstrap percentile
+  
+  Boot_p_quants <- quantile(Boot_means, c(0.025, 0.975))
+  
+      if (Boot_p_quants[1] > 1) {
+    
+    Boot_percentile[i] <- "Lower"
+  }
+  
+  else if (Boot_p_quants[2] < 1) {
+    
+    Boot_percentile[i] <- "Higher"
+    
+  }
+  
+  else {
+    
+    Boot_percentile[i] <- "Within"
+    
+  }
+  
+}
+```
+
+```{r, echo=FALSE}
+
+library(kableExtra)
+
+```
+
+
+**Standard-Z Confidence interval**
+
+```{r results='asis', fig.width=12, fig.height=5, dpi=300, echo=FALSE, cache=TRUE}
+
+library(kableExtra)
+
+table_z <- data.frame(table(Standard_z))
+table_z[,2] <- paste(table_z[,2], "%")
+colnames(table_z) <- c("Position of psy WRT CI", "Percentage")
+kable(table_z, format = "pipe", align = c("l", "c"))
+
+```
+
+**Bootstrap-t Confidence interval**
+
+```{r results='asis', fig.width=12, fig.height=5, dpi=300, echo=FALSE, cache=TRUE}
+
+
+table_Boot_t <- data.frame(table(Boot_t))
+table_Boot_t[,2] <- paste(table_Boot_t[,2], "%")
+colnames(table_Boot_t) <- c("Position of psy WRT CI", "Percentage")
+kable(table_Boot_t, format = "pipe", align = c("l", "c"))
+
+```
+
+**Bootstrap-percentile Confidence interval**
+
+```{r results='asis', fig.width=12, fig.height=5, dpi=300, echo=FALSE, cache=TRUE}
+
+
+table_Boot_p <- data.frame(table(Boot_percentile))
+table_Boot_p[,2] <- paste(table_Boot_p[,2], "%")
+colnames(table_Boot_p) <- c("Position of psy WRT CI", "Percentage")
+kable(table_Boot_p, format = "pipe", align = c("l", "c"))
+
+```
+
+**Explanation**
+
+In this case, since the distribution we are sampling from is skewed, the Bootstrap-t confidence interval out-performs both the standard (Z) confidence interval and the Bootstrap percentile confidence interval. This is due to the assumptions of the latter two, in that they impose symmetry on the underlying distribution, and therefore can have poor coverage when dealing with skewed distributions.
+
+# Solution 3.a
+
+Note that in the case where  $\hat{z}_0 = 0, \quad \hat{\psi} = 0, \quad \hat{a} = 0$  we have that $\\ z[\alpha] = \Phi^{-1}[\alpha] \rightarrow$ this is just the quantile of the standard normal dist. 
+
+```{r results='asis', fig.width=6, fig.height=4, dpi=300, echo=FALSE, cache=TRUE}
+
+alpha_vals <- seq(0.005, 0.995, length.out = 100)
+z_alpha <- qnorm(alpha_vals)
+
+plot(alpha_vals, z_alpha, col = "cyan4", type = "l", lwd = 2, 
+     main = expression(paste("z[", alpha, "] as a function of ", alpha)), 
+     ylab = expression(paste("z[", alpha, "]")), xlab = expression(alpha))
+points(alpha_vals, z_alpha, col = "cyan4", pch = 16)
+grid(col = "steelblue", lwd = 0.5, lty = 3)
+
+```
+
+**Conclusion**
+
+According to the above plot, it seems that $z[\alpha]$ is indeed monotone increasing with respect to $\alpha$.
+We will also verify this numerically:
+
+```{r results='asis', fig.width=20, fig.height=10, dpi=300, echo=FALSE, cache=TRUE}
+message(ifelse(all(diff(z_alpha) >= 0), "monotone", "not monotone"))
+```
+
+# Solution 3.b
+
+```{r results='asis', fig.width=15, fig.height=10, dpi=300, echo=FALSE, cache=TRUE}
+
+a_hat_vals <- seq(-0.5, 0.5, 0.1)
+
+par(mfrow = c(2, 3))
+
+monotonicity_vec <- rep(NA, length(a_hat_vals))
+
+for (a_hat in a_hat_vals) {
+  
+  loop_vals <- pnorm(qnorm(alpha_vals)/(1-(a_hat*qnorm(alpha_vals))))
+  z_alpha_loop = qnorm(loop_vals)
+  
+  plot(alpha_vals, z_alpha_loop, col = "cyan4", type = "l", lwd = 2, 
+     main = bquote("z["~alpha~"]" ~ "as a function of" ~ alpha ~ "for" ~ hat(a) == .(a_hat)), 
+     ylab = expression(paste("z[", alpha, "]")), xlab = expression(alpha))
+  points(alpha_vals, z_alpha_loop, col = "cyan4", pch = 16)
+  grid(col = "steelblue", lwd = 0.5, lty = 3)
+  
+  monotonicity_vec[which(a_hat_vals == a_hat)] = all(diff(z_alpha_loop) >= 0)
+
+} 
+```
+
+Now we can check for which $\hat{a}$ values $\ z[\alpha]$ is not monotone increasing with respect to $\alpha$: 
+
+```{r results='asis', fig.width=20, fig.height=10, dpi=300, echo=FALSE, cache=TRUE}
+
+monotonicity_vec <- ifelse(monotonicity_vec == 1, "monotone", "not monotone")
+
+kable(cbind(a_hat_vals, monotonicity_vec), col.names = c("a values", "Monotonicity w.r.t alpha"),
+      format = "pipe", align = c("l", "c"))
+
+```
+
+**Interpretation of results**
+
+for small values of $\hat{a}$ (in absolute value), $z[\alpha]$ is monotone increasing WRT $\alpha$. For larger values of $\hat{a}$ however, $z[\alpha]$ is not monotone WRT $\alpha$. This is useful because we can see for which estimates of $a$, the underlying assumptions of our transformation hold.  
+
+# Solution 3.c
+
+```{r results='asis', fig.width=7, fig.height=5, dpi=300, echo=FALSE, cache=TRUE}
+
+n_X <- 20
+repetitions <- 10
+
+X_acceleration <- rep(NA, repetitions)
+Y_acceleration <- rep(NA, repetitions)
+Z_acceleration <- rep(NA, repetitions)
+
+for (i in 1:repetitions) {
+
+  X <- rnorm(n = n_X)
+  Y <- exp(X)
+  Z <-  exp(Y)
+
+  X_mean <- mean(X)
+  Y_mean <- mean(Y)
+  Z_mean <- mean(Z)
+  
+  Jack_means_X <- rep(NA, n_X)
+  Jack_means_Y <- rep(NA, n_X)
+  Jack_means_Z <- rep(NA, n_X)
+  
+  for (j in 1:n_X) {
+    
+    Jack_samp_X <- X[-j]
+    Jack_means_X[j] <- mean(Jack_samp_X)
+    
+    Jack_samp_Y <- Y[-j]
+    Jack_means_Y[j] <- mean(Jack_samp_Y)
+    
+    Jack_samp_Z <- Z[-j]
+    Jack_means_Z[j] <- mean(Jack_samp_Z)
+    
+  }
+
+  mean_Jack_X <- mean(Jack_means_X)
+  mean_Jack_Y <- mean(Jack_means_Y)
+  mean_Jack_Z <- mean(Jack_means_Z)
+  
+  X_acceleration[i] <- sum((mean_Jack_X - Jack_means_X)^3)/
+                        (6*((sum((mean_Jack_X - Jack_means_X)^2))^(3/2)))
+  Y_acceleration[i] <- sum((mean_Jack_Y - Jack_means_Y)^3)/
+                        (6*((sum((mean_Jack_Y - Jack_means_Y)^2))^(3/2)))
+  Z_acceleration[i] <- sum((mean_Jack_Z - Jack_means_Z)^3)/
+                        (6*((sum((mean_Jack_Z - Jack_means_Z)^2))^(3/2)))
+  
+}
+
+message("minimum and maximaum acceleration estimates for X: [", min(X_acceleration), 
+        ", ", max(X_acceleration), "]")
+message("minimum and maximaum acceleration estimates for Y: [", min(Y_acceleration), 
+        ", ", max(Y_acceleration), "]")
+message("minimum and maximaum acceleration estimates for Z: [", min(Z_acceleration), 
+        ", ", max(Z_acceleration), "]")
+
+```
+
+**Conclusion**
+
+We can see that even for very skewed distributions, the most extreme obtained estimates for $\hat{a}$ are not far from 0 in absolute value, and therefore should give us monotone increasing $z[\alpha]$ WRT $\alpha$. Then the underlying assumptions of the $BCa$ method don't seem so unrealistic. 
+
+# Solution 4
+
+We want to show that $\mathbb{P}_{H_0}(ASL_{perm} = \frac{k}{M}) = \frac{1}{M} \quad \text{for all} \quad k = 1, \dots, M$, where $M = \binom{m+n}{n}$ is the number of possible permutations. Also note that $ASL_{perm} \in \left\{ \frac{1}{M}, \frac{2}{M}, \dots, 1 \right\}$.
+
+Then,
+$$
+\mathbb{P}_{H_0}\left(ASL_{perm} = \frac{k}{M} \right) 
+= \mathbb{P}_{H_0}\left( \frac{\sum_{i=1}^M \mathbb{I} \left\{ \hat{\psi}_i^* \ge \hat{\psi} \right\}}{M} = \frac{k}{M} \right) 
+= \mathbb{P}_{H_0}\left( \sum_{i=1}^M \mathbb{I} \left\{ \hat{\psi}_i^* \ge \hat{\psi} \right\} = k \right) 
+= \mathbb{P}_{H_0}\left( \hat{\psi} = \hat{\psi}_{(k)}^* \right)
+$$
+
+where $\hat{\psi}_{(j)}^*$ is the $j$'th order statistic over the permutation set $\{ \hat{\psi}_1^*, \hat{\psi}_2^*, \dots, \hat{\psi}_M^* \}$.
+
+Since observing any one of the $j$ order statistics is equally likely, we have that
+
+$$
+\mathbb{P}_{H_0}(\hat{\psi} = \hat{\psi}_{(k)}^*) \sim \text{Unif}(1, M) \Rightarrow \mathbb{P}_{H_0}(\hat{\psi} = \hat{\psi}_{(k)}^*) = \frac{1}{M}
+$$
+

@@ -1,0 +1,216 @@
+---
+title: "Bootstrap HW3 - Yoni Green"
+output:
+  pdf_document: default
+  html_document:
+    df_print: paged
+date: "May 25, 2025"
+header-includes:
+- \usepackage{amsmath}
+- \usepackage{booktabs}
+- \usepackage{xcolor}
+- \usepackage{tikz}
+---
+
+## Solution 1.a
+
+$$
+d_{F_t}(p, x) = \sum_{i=1}^n p_i \log\left( \frac{1}{np_i} \right) = - \sum_{i=1}^n p_i [\log(p_i) + \log(n)] + t \left( \sum_{i=1}^n p_i x_i - \mu \right) + \lambda \left( \sum_{i=1}^n p_i - 1 \right)
+$$
+Taking the first derivative, we obtain:
+
+$$
+\frac{\partial F_t}{\partial p_i} = -\log(p_i) -\log(n)  - 1 + t x_i + \lambda \equiv 0
+$$
+
+$$
+\Rightarrow \log(p_i) = t x_i + \lambda - \log(n) - 1 \Rightarrow p_i = e^{t x_i + \lambda  -(\log(n) + 1 )}
+$$
+
+Given our constraint $\sum^n_{i=1} p_i = 1$, we have that:
+
+$$
+\Rightarrow \sum_{i=1}^n e^{t x_i + \lambda - (\log(n)+1)} = 1 \Rightarrow e^{\lambda - (\log(n)+1)} \sum_{i=1}^n e^{t x_i} = 1 \Rightarrow e^{\lambda - (\log(n)+1)} = \frac{1}{\sum_{i=1}^n e^{t x_i}}
+$$
+Therefore, $\hat{p}_j = \frac{e^{t x_j}}{\sum_{i=1}^n e^{t x_i}}$ which is simply the Softmax function applied over $t\vec{x}$ 
+
+**$\mu$ in relation to $\mathbb{E}(\hat{F})$**
+
+When $\mu < \mathbb{E}(\hat{F})$, i.e., $\mu < \bar{x}$ or when $\mu > \mathbb{E}(\hat{F}) = \bar{x}$, we have to adjust the probability vector $\vec{p}$ to adjust for this.
+Examining the Softmax function: $\hat{p}_j = \frac{e^{t x_j}}{\sum_{i=1}^n e^{t x_i}}$, we can note that $\mu$ is increasing with $t$. Furthermore, when $t < 0$, this decreases the weight of larger $x$ values and increases the weight of smaller values. taking $t > 0$ has the opposite effect. In the extreme case where $t \rightarrow \infty$, the denominator is dominated by $e^{t x_{(1)}}$ and $\hat{p}(x = x_{(i)}) \rightarrow 0, \quad \hat{p}(x = x_{(1)}) \rightarrow 1$,  
+where $i = 2,\dots,n$ and $x_{(j)}$ is the $j$th order statistic — $x_{(1)}$ being the largest value of $x$.
+
+It then becomes clear that the sign of $t$ has the following effect on $\mu$:
+
+- $t > 0 \Rightarrow \mu > \mathbb{E}(\hat{F}) = \bar{x}$
+- $t < 0 \Rightarrow \mu < \mathbb{E}(\hat{F}) = \bar{x}$
+
+## Solution 1.b
+
+```{r results='asis', fig.width=15, fig.height=5, dpi=300, echo=FALSE, cache=TRUE}
+
+library(bootstrap)
+
+mu <- 129
+
+# Method 16.4
+
+App1_data <- mouse.t - mean(mouse.t) + mu
+
+# Method 16.5
+
+message("original mean is smaller than ", expression(mu), " : ", mu > mean(mouse.t)) ## mu > mean(mouse.t)
+
+up_probs <- rep(NA, length(mouse.t))
+
+new_mean <- mean(mouse.t)
+
+# Finding t numerically
+  
+t = 0
+  
+while (abs(new_mean - mu) > 0.000005) {
+  
+  # Incrementally increase t as the updated mean gets closer to mu
+  
+  t = t + 0.000000005
+  
+  iteration_probs = exp(t*mouse.t)
+  
+  for (p in 1:length(up_probs)) {
+      
+    up_probs[p] <- iteration_probs[p]/sum(iteration_probs)
+      
+  }
+  
+  new_mean = sum(up_probs*mouse.t)
+}
+```
+
+**Method 16.5 Softmax parameters**
+
+```{r results='asis', fig.width=15, fig.height=5, dpi=300, echo=FALSE, cache=TRUE}
+
+message("t = ", t, "\nupdated probabilities = ", list(round(up_probs, 3)), "\nupdated mean = ", new_mean)
+
+```
+
+```{r results='asis', fig.width=15, fig.height=5, dpi=300, echo=FALSE, cache=TRUE}
+
+# Now we can test the hypothesis using the new values/probabilities
+
+B = 3000 # number of bootstrap samples
+
+Boot1_means <- rep(NA, B)
+Boot1_SEs <- rep(NA, B)
+
+Boot2_means <- rep(NA, B)
+Boot2_SE <- sqrt(sum(up_probs*(mouse.t - mu)^2)) # this is the SE for method 16.5 under the null
+
+for (b in 1:B) {
+  
+  Boot_samp1 <- sample(App1_data, length(App1_data), replace = T) 
+  Boot_samp2 <- sample(mouse.t, length(mouse.t), replace = T, prob = up_probs)
+  
+  Boot1_means[b] = mean(Boot_samp1)
+  Boot1_SEs[b] = sd(Boot_samp1)
+  
+  Boot2_means[b] = mean(Boot_samp2)
+  
+}
+
+# Observed t-statistic
+
+t_obs1 <- (mean(mouse.t) - mu)/(sd(mouse.t)/sqrt(length(mouse.t)))
+t_obs2 <- (mean(mouse.t) - mu)/(Boot2_SE/sqrt(length(mouse.t)))
+
+# Bootstrap t-statistics
+  
+t_Boot1 <- (Boot1_means - mu)/(Boot1_SEs/sqrt(length(mouse.t)))
+t_Boot2 <- (Boot2_means - mu)/(Boot2_SE/sqrt(length(mouse.t)))
+
+# P-values
+
+TS_P_val1 <- sum((abs(t_Boot1) - abs(t_obs1)) > 0)/B
+OS_P_val1 <- sum(t_Boot1 < t_obs1)/B
+TS_P_val2 <- sum((abs(t_Boot2) - abs(t_obs2)) > 0)/B
+OS_P_val2 <- sum(t_Boot2 < t_obs2)/B
+
+message("\nMethod 16.4 two-sided P-value = ", round(TS_P_val1, 3),
+        "\nMethod 16.4 one-sided P-value = ",round(OS_P_val1, 3),
+        "\nMethod 16.5 two-sided P-value = ", round(TS_P_val2, 3),
+        "\nMethod 16.5 one-sided P-value = ", round(OS_P_val2, 3))
+```
+
+**Discussion of results**
+
+The P-value in method 16.5 is much smaller. This may be because we constructed a null distribution, from which we can continuously sample from - whose variance is constant: $Var({F}_p) = \sum^n_{i=1} \hat{\mathbf{\mathbf{P}}}(z_i)(z_i- \mu)^2$. In method 16.4 on the other hand, we need to estimate ${se}(X^*_b)$ at every Bootstrap iteration. 
+
+## Solution 2.a
+
+Assume we havea sample of n observations $x_1,\dots,x_n$, and we take a Bootstrap sample of size n from our original sample. The probability of a given observation $x_j$ being drawn at any given iteration of our Bootstrap sample is $\frac{1}{n}$. Then the probability of an observation not being drawn at any given iteration is $1-\frac{1}{n}$. The probability of being an OOb observation is given by: $(1-\frac{1}{n})^n$.
+
+Now note that 
+
+$$
+\lim_{n \to \infty} (1-\frac{1}{n})^n = e^{-1}
+$$
+Therefore, the probabilty of being drawn at at least one iteration is $\approx 1 - e^{-1}$
+
+## Solution 2.b (*bonus)
+
+To calculate the probability of re-sampling our original sample as a Bootstrap sample, we must first calculate the number of possible distinct combinations of observations that can occur in a single Bootstrap sample. 
+
+In order to do so, we can use the bars and stars approach:
+There are a total of n positions in our Bootstrap sample, which correspond to n stars. Since the order does not matter, we can order our "to be sampled" Bootstrap sample in terms of the observation index $1,\dots,n$. We can then imagine $n-1$ bars, which serve as dividers between each distinct observation index. for example, say our original sample is $X_1 = 4, X_2 = 2, X_3 = 8$ Then, our possible Bootstrap samples (when ordering according to $X$'s index $(1, 2, 3)$ can be written as:
+
+1. $111 \longrightarrow ***||$
+2. $112 \longrightarrow **|*|$
+3. $113 \longrightarrow **||*$
+4. $123 \longrightarrow *|*|*$
+5. $122 \longrightarrow *|**|$
+6. $133 \longrightarrow *||**$
+7. $222 \longrightarrow |***|$
+8. $223 \longrightarrow |**|*$
+9. $233 \longrightarrow |*|**$
+10. $333 \longrightarrow ||***$
+
+As can be seen in this example, we have $n$ positions (stars) and $n-1$ bars. Then our problem simplifies to how many ways can rearrange the $n-1$ bars among the total $n+n-1 = 2n-1$ bars and stars. This is of course given by ${\binom{2n-1}{n-1}}$ or equivalently ${\binom{2n-1}{n}}$, which corresponds to rearranging the stars instead of the bars. Then the probability of re-sampling our original sample is $\frac{1}{\binom{2n-1}{n}}$, since this can only occur in one of the possible ${\binom{2n-1}{n}}$ configurations. for the example above, this is equal to $\frac{1}{\binom{5}{2}} = \frac{1}{10}$
+
+## Solution 2.c
+
+At each iteration we take a Bootstrap sample of our original sample, which we showed is $\approx e^{-1}$ of the original sample size (this corresponds to about $37\%$). We begin by constructing our tree on the original sample (1 tree per RF iteration). Then, we drop each one of our OOB observations down the tree to asses the performance on unseen data. If we consider each of these as building another tree, then for every iteration of RF, we will build an additional $\approx ne^{-1}$ trees.
+After having constructed the entire 1000 trees, and (at each iteration) having dropped the $\approx ne^{-1}$ OOB observations down their respective trees, we can average over the OOB trees for every observation (that at some point was OOB), in order to obtain a final prediction. These predictions in turn can be used to asses the performance of the final model (for example, by calculating MSE). In total, we will have constructed $\approx 1000(1+ne^{-1})$ tress. This as apposed to (exactly) $1000(1+n_{test})$ if we would have used a test set. 
+
+## Solution 3.a.i
+
+```{r results='asis', fig.width=15, fig.height=5, dpi=300, echo=FALSE, cache=TRUE}
+
+# sample 1
+
+n_samps <- 100
+
+Binom_samp_1 <- rbinom(100, 50, 0.3)
+Beta_samp0 <- rbeta(100, shape1 = 0.01, shape2 = 0.01) # approximation of Beta(0, 0)
+Beta_samp10 <- rbeta(100, shape1 = 10, shape2 = 10)
+
+Binom_samp_2 <- rep(NA, n_samps)
+Binom_samp_3 <- rep(NA, n_samps)
+
+for (i in 1:n_samps) {
+  
+  Binom_samp_2[i] <- rbinom(1, 50, Beta_samp0[i])
+  Binom_samp_3[i] <- rbinom(1, 50, Beta_samp10[i])
+}
+
+par(mfrow = c(1,3))
+
+plot(ecdf(Binom_samp_1), main = "Empirical CDF of Bin(50, 0.3)", col = "steelblue", xlim = c(0,100), pch = 16, cex = 2, lwd = 3)
+grid(col = "steelblue")
+plot(ecdf(Binom_samp_2), main = "Empirical CDF of Binomial \nwith Beta(0, 0) prior", col = "darkolivegreen3", xlim = c(0,100), pch = 16, cex = 2, lwd = 3)
+grid(col = "darkolivegreen3")
+plot(ecdf(Binom_samp_3), main = "Empirical CDF of Binomial \nwith Beta(10, 10) prior", col = "deeppink3", xlim = c(0,100), pch = 16, cex = 2, lwd = 3)
+grid(col = "deeppink3")
+
+```
+

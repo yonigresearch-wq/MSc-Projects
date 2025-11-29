@@ -1,0 +1,453 @@
+---
+title: "Bayesian Inference - HW3"
+author: "Yoni Green"
+output:
+  pdf_document:
+    df_print: paged
+  html_document:
+    df_print: paged
+fontsize: 11pt
+linestretch: 1.3
+header-includes:
+- \usepackage{amsmath}
+- \usepackage{booktabs}
+- \usepackage{xcolor}
+- \usepackage{tikz}
+---
+
+```{r setup, include=FALSE}
+
+knitr::opts_chunk$set(
+  message = FALSE,
+  warning = FALSE
+)
+
+```
+
+## Solution 1 - Importing the data
+
+```{r results='asis', fig.width=15, fig.height=5, echo=TRUE, cache=TRUE}
+
+data_file <- dget("C:/Users/yonig/Downloads/Array.R.txt", keep.source = T)
+
+# dim(data_file)
+# str(data_file) 
+
+# [Study - 3, Read - 1000, Group (Case/Control) - 2, Observation - 12]
+
+Study_vector <- dimnames(data_file)[[1]]
+Read_vector <- dimnames(data_file)[[2]]
+
+```
+
+## Solution 2+3 - frequentist t-tests and Multiplicity Corrections
+
+```{r results='asis', fig.width=15, fig.height=5, echo=TRUE, cache=TRUE}
+
+t_test_results <- matrix(ncol = 4, nrow = 1000)
+t_test_results[, 1] = 1:1000
+colnames(t_test_results) <- c("Read", Study_vector)
+
+t_test_results_BC <- matrix(ncol = 4, nrow = 1000)
+t_test_results_BC[, 1] = 1:1000
+colnames(t_test_results_BC) <- c("Read", Study_vector)
+
+t_test_results_BH <- matrix(ncol = 4, nrow = 1000)
+t_test_results_BH[, 1] = 1:1000
+colnames(t_test_results_BH) <- c("Read", Study_vector)
+
+t_test_rejection_p <- rep(NA, 3)
+t_test_rejection_BC_p <- rep(NA, 3)
+t_test_rejection_BH <- rep(NA, 3)
+
+p_val_mat <- matrix(ncol = 4, nrow = 1000)
+p_val_mat[, 1] = 1:1000
+colnames(p_val_mat) <- c("Read", Study_vector)
+
+for (stud in 1:length(Study_vector)) {
+  
+  p_vec <- rep(NA, 1000)
+  
+  for (read in 1:length(Read_vector)) {
+    
+   p_val <- t.test(data_file[Study_vector[stud], Read_vector[read] , "Control",],
+                   data_file[Study_vector[stud], Read_vector[read], "Case", ],
+                   alternative = "less")$p.value
+   p_vec[read] <- p_val
+   
+   
+   t_test_results[read, stud + 1] = ifelse(p_val < 0.05, 1, 0)
+   t_test_results_BC[read, stud + 1] = ifelse(p_val*1000 < 0.05, 1, 0)
+    
+  }
+  p_val_mat[, stud + 1] = p_vec
+  BH_p_vec = p.adjust(p_vec, method = "BH")
+  t_test_results_BH[, stud + 1] = ifelse(BH_p_vec < 0.05, 1, 0)
+  
+  t_test_rejection_BH[stud] = sum(t_test_results_BH[, stud + 1])/10
+  t_test_rejection_p[stud] = sum(t_test_results[, stud + 1])/10
+  t_test_rejection_BC_p[stud] = sum(t_test_results_BC[, stud + 1])/10
+  
+}
+
+library(kableExtra)
+
+kable(cbind(Study_vector, t_test_rejection_p, t_test_rejection_BC_p, t_test_rejection_BH), 
+      format = "pipe", 
+      col.names = c("Study", "% Rejections - Multiplicity", "% Rejections - Bonferroni", 
+                    "% Rejections - BH"), 
+      caption = "Percentages on Null Hypothsis Rejections Across Studies", align = "c")
+
+```
+
+**Conclusion**
+
+Without taking Multiplicity into account, if the null hypotheses (all 1000 of them) were valid, then we would expect approximately 5% of rejections, due to the use of significance level $\alpha = 0.05$. For studies 1 and 3, the percentage of rejections is much higher than 5%. Therefore, there are likely many real effects. For study 2, the rejection rate is 9%, which indicates that there may exist real differences between case and control patients within this study, but likely consists of mostly null effects. This however does not account for the fact that we ran 1000 comparisons for each study (multiple comparisons). After applying Bonferroni's multiplicity correction, we indeed see that for study 2, the rejection percentage decreases to almost 0, while for studies 1 and 3, there remain some significant effects. It should be noted that Bonferroni's correction is considered conservative. The real results are likely less extreme. Indeed after applying BH correction, which controls the False-Discovery Rate (FDR) rather than the Family-Wise Error Rate (FWER) like Bonferroni, we get much less conservative results.
+
+Based on these results, we can conclude that while study 1 and 3 contain significant differences between case and control patients, study 2 holds much less real effects.
+
+## Solution 4 - frequentist Replicability Analysis
+
+**Proof that frequentist Replicability p-values are valid p-values**
+
+The frequentist p-value will be considered valid if 
+$\mathbf{P}(p^{2/3} \le \alpha) \le \alpha, \quad \forall \ \alpha \in \ (0, 1)$.
+
+$p^{2/3} = \min \{ 2p_{(2)}, p_{(3)} \}$, where $p_{(1)} \le p_{(2)} \le p_{(3)}$ are the ordered p-values.
+Also, we assume that under the null hypothesis, each p-value is distributed uniformly over the interval $(0,1)$. Then,
+
+$$
+p^{2/3} = min \{ 2\times min \{ X, Y\}, \,\ max\{ X, Y\} \}, \quad 
+\text{where } \,\ X,Y \overset{iid}{\sim} \text{Unif} \ (0, 1) \text{ and correspond to } p_{(2)}, p_{(3)}  
+$$
+
+Then
+
+$$
+\mathbf{P}(p^{2/3} \le \alpha) 
+= \mathbf{P}( 2\times min \{ X, Y\} \le \alpha \ \cup \ max\{ X, Y\} \le \alpha)
+= \mathbf{P}(min \{ X, Y\} \le \alpha/2 \ \cup \ max\{ X, Y\} \le \alpha)
+$$
+
+Now note that 
+
+$$
+\mathbf{P}(min \{ X, Y\} \le \alpha/2) 
+= 1 - \mathbf{P}(min \{ X, Y\} > \alpha/2)
+= 1 - [1 - \alpha/2]^2
+= 1 - 1 + \alpha - \alpha^2/4
+= \alpha - \alpha^2/4
+$$
+
+and that 
+
+$$
+\mathbf{P}(max \{ X, Y\} \le \alpha/2) 
+= (\alpha/2)^2
+= \alpha^2/4
+$$
+
+Combining these results, we have that 
+
+$$
+\mathbf{P}(p^{2/3} \le \alpha) 
+= \mathbf{P}(min \{ X, Y\} \le \alpha/2 \ \cup \ max\{ X, Y\} \le \alpha)
+= \alpha - \alpha^2/4 + \alpha^2/4
+= \alpha
+$$
+
+Therefore the $p^{2/3}$ is a valid p-value.
+
+**frequentist Replicability Analysis and Multiplicity Corrections**
+
+```{r results='asis', fig.width=7, fig.height=5, echo=TRUE, cache=TRUE, include=FALSE}
+
+# function for calculating frequentist replicability p-values
+
+p_func <- function(ps) {
+  
+  sorted_ps <- sort(ps)
+  return(min(2 * sorted_ps[2], sorted_ps[3]))
+  
+}
+
+# Calculate frequentist replicability p-values
+
+freq_rep_p <- apply(p_val_mat[, 2:4], 1, p_func)
+  
+# Plot frequentist replicability p-values dist.
+
+hist(freq_rep_p, col = "steelblue", probability = TRUE,
+       main = "Distribution of frequentist Replicability p-values",
+       xlab = "Replicability p-value", ylab = "density", breaks = 50, 
+       xlim = c(0, 1))
+lines(density(freq_rep_p, bw = 0.03, from = min(freq_rep_p), to = max(freq_rep_p)), 
+      col = "darkblue", lwd = 2)
+abline(v = 0.05, col = "deeppink3", lty = "dashed", lwd = 2)
+legend(lty = c("solid", "dashed"), col = c("darkblue", "deeppink3"),
+       x = 0.65, y = 4, legend = c("KDE", "0.05 cut-off"), lwd = 2, cex = 0.7)
+legend(x = 0.6, y = 3, legend = paste("Percentage of frequentist Replicability 
+                                      \np-values < 0.05 =", 
+                                      round(sum(freq_rep_p < 0.05)/10, 2), "%"),  
+       bty = "n", cex = 0.7)
+
+```
+
+
+```{r results='asis', fig.width=15, fig.height=5, echo=TRUE, cache=TRUE}
+
+freq_rep_p_BC = p.adjust(freq_rep_p, method = "bonferroni")
+freq_rep_p_BH = p.adjust(freq_rep_p, method = "BH")
+
+par(mfcol = c(1, 2))
+
+hist(freq_rep_p, col = "steelblue", probability = TRUE,
+       main = "Distribution of frequentist Replicability p-values 
+     \nwithout Multiplicity Correction",
+       xlab = "Replicability p-value", ylab = "density", breaks = 50, 
+       xlim = c(0, 1))
+lines(density(freq_rep_p, bw = 0.03, from = min(freq_rep_p), to = max(freq_rep_p)), 
+      col = "darkblue", lwd = 2)
+abline(v = 0.05, col = "deeppink3", lty = "dashed", lwd = 2)
+legend(lty = c("solid", "dashed"), col = c("darkblue", "deeppink3"),
+       x = 0.15, y = 4.5, legend = c("KDE", "0.05 cut-off"), lwd = 2, cex = 1)
+legend(x = 0.1, y = 3, legend = paste("Percentage of frequentist Replicability 
+                                      \np-values < 0.05 =", 
+                                      round(sum(freq_rep_p < 0.05)/10, 2), "%"),  
+       bty = "n", cex = 1)
+
+hist(freq_rep_p_BH, col = "darkolivegreen3", probability = TRUE,
+       main = "Distribution of frequentist Replicability p-values \nwith BH Correction",
+       xlab = "Replicability p-value", ylab = "density", breaks = 50, 
+       xlim = c(0, 1), ylim = c(0, 10))
+lines(density(freq_rep_p_BH, bw = 0.03, from = min(freq_rep_p_BH), to = max(freq_rep_p_BH)), 
+      col = "darkgreen", lwd = 2)
+abline(v = 0.05, col = "deeppink3", lty = "dashed", lwd = 2)
+legend(lty = c("solid", "dashed"), col = c("darkgreen", "deeppink3"),
+       x = 0.15, y = 10, legend = c("KDE", "0.05 cut-off"), lwd = 2, cex = 1)
+legend(x = 0.1, y = 7, legend = paste("Percentage of frequentist Replicability 
+                                      \np-values < 0.05 =", 
+                                      round(sum(freq_rep_p_BH < 0.05)/10, 2), "%"), 
+       bty = "n", cex = 1)
+
+freq_rep_rejection <- c(sum(freq_rep_p < 0.05)/10, 
+                        sum(freq_rep_p_BC < 0.05)/10, 
+                        sum(freq_rep_p_BH < 0.05)/10)
+
+method_names <- c("No correction", "Bonferroni", "Benjamini-Hochberg")
+
+kable(data.frame(method_names, freq_rep_rejection), 
+      format = "pipe", col.names = c("Multiplicity Correction Method", "% Rejections"), 
+      caption = "Percentage of Null Hypothesis Rejections 
+      in frequentist Replicability Analysis", 
+      align = c("l", "c"))
+
+```
+
+**Discussion of Results**
+
+Without multiplicity corrections, we reject 9.8% (98) of the null hypotheses. We can perhaps assume that at least some of these rejections reflect real differences between case and control patients. Now we can apply multiplicity corrections to the $p^{2/3}$-values and compare the results.
+
+As we can see, after applying the BH correction to the $p^{2/3}$-values, the percentage of null hypothesis rejections decreases dramatically, from $9.8\% \rightarrow 5.3\%$. Despite this significant reduction in null hypothesis rejections, we still maintain some significant effects. We can also see, in the above table, how conservative the Bonferroni FWER correction is compared to the BH FDR correction.
+
+From the histograms, we can note that the distribution of $p^{2/3}$-values is far from uniform. It seems to be more of a bi-modal distribution, with a large peek for very small values, but most being close to 1. This is intensified with the BH correction, which seems to push a large proportion of the values to exactly 1, indicating that the obtained results may be too conservative. 
+
+## Solution 6 - Bayesian Empirical Replicability Analysis
+
+*Constructing a z-matrix*
+
+```{r results='asis', fig.width=15, fig.height=6, echo=TRUE, cache=TRUE}
+
+library(repfdr)
+
+z_mat <- matrix(ncol = 3, nrow = 1000)
+rownames(z_mat) <- paste("Read", c(1:1000))
+colnames(z_mat) <- c(Study_vector)
+
+for (stud in 1:length(Study_vector)) {
+  
+  z_vec <- rep(NA, 1000)
+  
+  for (read in 1:length(Read_vector)) {
+    
+   loop_test <- t.test(data_file[Study_vector[stud], Read_vector[read] , "Control",],
+                   data_file[Study_vector[stud], Read_vector[read], "Case", ],
+                   alternative = "less")
+   
+   z_vec[read] = qnorm(loop_test$p.value, lower.tail = TRUE)
+     
+     
+  }
+  
+  # print(summary(z_vec))
+  
+  z_mat[, stud] = z_vec
+  
+}
+
+ztobins_res <- ztobins(z_mat,  
+                         n.association.status = 2,
+                         plot.diagnostics = T, 
+                         n.bin= 30)
+
+
+```
+
+*Interpretation of Plots*
+
+The plots help visualize the distribution of the binned z-scores for each study using histograms. These are compared to the standard normal distribution, as well as an estimated mixture density $f(z) = \pi_0 \cdot f_0(z) + (1-\pi_0)f_1(z)$, as described in sikum 9. It also provides us with a representation of the alternative dist, i.e., $f_1(z)$, and the # of expected nulls within the alternative. The QQplots also compare the observed distribution of the studies z scores to the theoretical standard normal distribution. 
+The results of these plots indicate that our studies' z-scores are better represented by various mixture distributions, rather than by standard normal distributions. We can see that study 1 has the "strongest" estimated mixture in terms of the non-null component, wheras study 2 is the "weakest", and shows the best alignment with the standard normal distribution.
+This matches the percentage of null rejections in each study from question 2. 
+
+```{r results='asis', fig.width=15, fig.height=5, echo=TRUE, cache=TRUE, include=FALSE}
+
+repfdr_res <- repfdr(ztobins_res$pdf.binned.z, ztobins_res$binned.z.mat, non.null = 'replication')
+
+```
+
+```{r results='asis', fig.width=15, fig.height=5, echo=TRUE, cache=TRUE}
+
+kable(round(repfdr_res$Pi, 3), , align = "c", format = "pipe")
+
+```
+
+*Output Interpretation*
+
+The output displays all possible $2^3$ combinations of null rejections across the three studies, and their respective estimated prior probabilities. We can see in the output that some "configurations" are not likely at all. Specifically, The estimated prior gives probability 0 (or very small probabilities since this is rounded) to the configuration of a null rejection in study 2 or 3, without a null rejection in study 1. This also aligns with the ztobins plots, where it is evident that study 1 has a much "stronger" mixture in terms of non-null representation. This also indicates that the null rejections ar enot independent across studies. 
+
+```{r results='asis', fig.width=15, fig.height=5, echo=TRUE, cache=TRUE}
+
+kable(ldr(ztobins_res$pdf.binned.z, ztobins_res$binned.z.mat, repfdr_res$Pi)[,1:8],
+      align = "c", format = "pipe")
+
+```
+
+*Output Interpretation*
+
+The output displays the possible configurations of null rejections across the three studies and their respective posterior probabilities for the first 5 reads, given the distribution of z-scores within each read. As we can see, the matrix is likely very sparse and contains many 0s, as many configurations are not very likely at all (as seen in the previous output of the prior probabilities) or within different reads (as can be seen in this output - the posterior distribution varies among the reads).
+
+*Relation to local FDR*
+
+Recall that local FDR, $fdr(z)$, is the probability of a null conditional on an observed $z$.
+
+$$
+fdr(z) = \mathbf{P}(H_i = 0 \,|\, Z_i = z) 
+= \frac{\mathbf{P}(Z_i = z \,|\, H_i = 0) \mathbf{P}(H_i = 0)}{\mathbf{P}(Z_i = z)}
+= \frac{f_0(z) \cdot \pi_0}{f(z)}
+$$
+
+Using these R functions, we obtain the posterior dist. $H \,|\, Z$
+In our case $Z \in \mathbb{R}^3$, since we have 3 z-scores obtained from the 3 studies for each read. The ldr function helps of calculate $\hat{\mathbf{P}}(H_{read} = h \,|\, Z_{read} = z), \quad read = 1,\dots,1000$. We can then use this Posterior distribution to extract $\hat{\mathbf{P}}(H_{read} = 0 \,|\, Z_{read} = z) = fdr(z)$.
+
+*Local FDR and Fdr*
+
+To obtain the local FDR values for each read, we need to sum over all possible configurations in the above matrix, such that the null hypothesis is satisfied, which corresponds to $\le 1$ null hypotheses being rejected. 
+
+To obtain the per read Fdr we can then take the mean of the sorted local FDRs, up until the sorted index. Below is a visualization of the sorted fdrs and Fdrs for the 1000 reads.
+
+```{r echo=TRUE, fig.height=7, fig.width=10, cache=TRUE, results='asis'}
+
+ldr_mat <- ldr(ztobins_res$pdf.binned.z, ztobins_res$binned.z.mat, repfdr_res$Pi)
+fdr <- colSums(ldr_mat[c(1, 2, 3, 5), c(4:ncol(ldr_mat))])
+fdr_sorted <- fdr[order(fdr)]
+Fdr <- numeric(1000)
+
+for (i in 1:1000) {
+  
+  Fdr[i] <- mean(fdr_sorted[1:i])
+  
+}
+
+significance <- 0.05
+Fdr_rejects <- which(Fdr < significance)
+
+plot(fdr_sorted, main = "Sorted fdr and Fdr values", 
+     xlab  = "Index", ylab = "fdr/Fdr", col = "steelblue")
+points(Fdr, col = "deeppink3", pch = "~", cex = 1.5)
+abline(h = significance, col = "darkblue", lwd = 2, lty = "dashed")
+legend(x = 300, y = 0.3, pch = c("o", "~", "_"), cex = 1, 
+       col = c("steelblue", "deeppink3", "darkblue"), 
+       legend = c("fdr", "Fdr", "0.05 threshold"), bty = "n")
+legend(x = 275, y = 0.165, 
+       legend = paste("# rejections = ", length(Fdr_rejects)), 
+       bty = "n")
+
+```
+
+We reject a total of 106 null hypotheses using $Fdr = 0.05$ cut-off.
+
+Now we can look at the rejections using the BH method on the frequentist replicability p-values, 
+and examine their fdr and Fdr values:
+
+```{r results='asis', fig.width=10, fig.height=6, echo=TRUE, cache=TRUE}
+
+BH_FDRS <- data.frame(freq_rep_p_BH, fdr)
+BH_FDRS <- BH_FDRS[order(fdr),]
+BH_FDRS$Fdr <- Fdr
+colnames(BH_FDRS) <- c("BH p-value", "fdr", "Fdr")
+BH_rejects <- which(BH_FDRS$`BH p-value` < 0.05)
+
+plot(BH_FDRS$fdr[BH_rejects], main = "fdr and Fdr values for BH rejections", 
+     xlab  = "Index", ylab = "fdr/Fdr", col = "steelblue", )
+points(BH_FDRS$Fdr[BH_rejects], col = "deeppink3", pch = "~", cex = 1.5)
+abline(h = significance, col = "darkblue", lwd = 2, lty = "dashed")
+legend(x = 2, y = 0.12, pch = c("o", "~", "_"), cex = 1, 
+       col = c("steelblue", "deeppink3", "darkblue"), 
+       legend = c("fdr", "Fdr", "0.05 threshold"), bty = "n")
+legend(x = 1.2, y = 0.095, 
+       legend = paste("# rejections for BH = ", length(BH_rejects)), 
+       bty = "n")
+
+
+```
+
+**Conclusion**
+
+As we can see in the graph (and below), the BH maximal Fdr among the rejections is higher than the maximal Fdr among the fdr rejections, even though BH gives much less discoveries. This is (partially) due to the fact that one of the rejections has very large fdr, which would not have been rejected by the Bayesian analysis. The rest however would have been rejected by the Bayesian method a swell. 
+
+**Maximum Rejections Fdr**
+
+The maximal Fdr for BH rejections is given by:
+
+```{r results='asis', fig.width=15, fig.height=5, echo=TRUE, cache=TRUE}
+
+cat("\nMean fdr over 53 BH rejections =", round(max(BH_FDRS$Fdr[BH_rejects]), 4))
+
+```
+
+The maximal Fdr for fdr rejections is given by:
+
+```{r results='asis', fig.width=15, fig.height=5, echo=TRUE, cache=TRUE}
+
+cat("Mean fdr over", length(fdr[which(fdr < 0.05)]), "fdr rejections =", round(mean(fdr[which(fdr < 0.05)]), 4))
+
+```
+
+This is the estimate for
+
+$$
+Fdr = \mathbb{E}_{Z_i| R_i = 1}[fdr(Z_i)] 
+= \mathbb{E}_{Z_i| fdr(Z_i) < \delta}[fdr(Z_i)]
+\approx \frac{1}{\sum^n_{i=1}\mathbb{I}_{fdr(Z_i) < \delta}} 
+\sum^n_{i=1} fdr(Z_i) \mathbb{I}_{fdr(Z_i) < \delta}
+$$
+(For the BH rejections, this is not the estimate, since the rejections are chosen differently).
+As we can see, the Bayesian maximal Fdr is much smaller, even though the frequentist method produces less discoveries.
+
+**Fdr over all reads**
+
+```{r results='asis', fig.width=15, fig.height=5, echo=TRUE, cache=TRUE}
+
+cat("Mean fdr over all 1000 reads =", round(mean(fdr), 4))
+
+```
+
+This is equivalent to setting the significance level to that of the least significant read (rejecting all hypotheses) and then estimating the Fdr via
+
+$$
+\widehat{Fdr} = \frac{1}{\sum^n_{i=1}\mathbb{I}_{fdr(Z_i)\,\ \le \,\ max\{ Z_1, \dots Z_{1000}\}}} 
+\sum^{1000}_{i=1} fdr(Z_i) \mathbb{I}_{fdr(Z_i) \,\ \le \,\ max\{ Z_1, \dots Z_{1000}\}}
+= \frac{1}{1000} \sum^{1000}_{i=1} fdr(Z_i)
+$$
+
+

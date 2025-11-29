@@ -1,0 +1,359 @@
+
+---
+title: "Bootstrap HW1 - Yoni Green"
+output: pdf_document
+date: "2025-04-11"
+header-includes:
+  - \usepackage{amsmath}
+  - \usepackage{booktabs}
+  - \usepackage{xcolor}
+  - \usepackage{tikz}
+  - \usetikzlibrary{arrows.meta, positioning}
+---
+
+```{r results='asis', fig.width=12, fig.height=5, dpi=300, echo=FALSE}
+
+# Libraries and Data
+
+library(bootstrap)
+
+# View(law82)
+# View(scor)
+
+```
+
+# Question 1
+
+## Question 1. a+b+c: Bootstrap
+
+```{r results='asis', fig.width=12, fig.height=5, dpi=300, echo=FALSE}
+
+samp <- matrix(data = NA, nrow = 15, ncol = 20) # Matrix for random samples of size 15
+
+for (i in 1:20) {
+  
+  samp[, i] <- sample(1:dim(law82)[1], 15, replace = TRUE)
+  
+}
+
+B <- c(100, 1000, 3000) # B vector
+
+Boot_est <- rep(NA, 3) # empty vector for estimates of part a
+
+for (b in 1:length(B)) {
+  
+  mean_vec <- rep(NA, 20) # empty vector for part e
+  Boot_3000 <- rep(NA, 20) # empty vector for part b
+  Boot_vec <- rep(NA, 20) # empty vector for part a
+  
+  for (i in 1:20) {
+    
+    samp_scores <- data.frame(law82[samp[,i],]) 
+    row.names(samp_scores) <- c(1:15)
+    
+    B_mat <- matrix(data = NA, nrow = 50, ncol = B[b]) 
+    # Matrix for Bootstrap correlation estimates
+    
+    for (j in 1:B[b]) {
+      
+      for (k in 1:50) {
+        
+        Boot_samp <- sample(1:15, 15, replace = T) # Bootstrap samples
+        
+        B_mat[k , j] <- cor(samp_scores$LSAT[Boot_samp], samp_scores$GPA[Boot_samp]) 
+        # Correlation calculation
+        
+      }  
+      
+    }
+    
+    Boot_vec[i] <- var(apply(B_mat, 1, sd)) # Calculate variance of the 50 theta estimates (part a)
+    #print(Boot_vec[i])
+    
+    if (B[b] == 3000) {
+      Boot_3000[i] <- mean(apply(B_mat, 1, sd)) # Average Over the 50 estimates of theta (part b)
+      mean_vec[i] <- mean(apply(B_mat, 1, sd)) # calculate mean estimate (part e)
+      
+    }
+    
+  }
+  
+  
+  Boot_est[b] <- mean(Boot_vec) # Average over the 20 variance estimates of theta (part a)
+  message("Estimated Bootstrap world variance based on ", B[b], " length samples: ", Boot_est[b]) 
+  # print part a results
+  
+  if (B[b] == 3000){ 
+    message("Estimated real world variance based on 3000 length samples: ", 
+            var(Boot_3000)) # print part b results
+    message("Estimates for theta based on ", B[b], " length samples: mean = ", 
+            mean(mean_vec), " sd = ", sd(Boot_3000)) # print mean and sd for part e
+    message("the estimate likely lies between ", mean(mean_vec) - sd(Boot_3000), 
+            " and ", mean(mean_vec) + sd(Boot_3000)) 
+    # print approx. "likely" interval based on mean and sd (part e)
+  }
+}
+```
+
+## Question 1.d: Variance sources
+
+Its clear that the "real world variance", i.e.,
+the variance of the theta estimates, which is a direct product of the "original" sample's randomness,
+has a much greater contribution to the overall variance.
+
+## Question 1.e: Typical Bias of the bootstrap estimates
+
+calculating the mean of the theta estimates for B = 3000, we obtain a mean estimate which is not far from the population parameter.
+the SE which is obtained from the randomness of the original sample (the other variance is insignificant with B=3000), is large compared to the parameter estimate.
+defining "likely" as the mean +1 sd in either direction, we obtain an approx. interval, displayed in the output above.
+Based on this interval, I conclude that it is not likely that the typical bootstrap estimate be this close to true parameter.
+
+# Question 2
+
+```{r results='asis', fig.width=12, fig.height=5, dpi=300, echo=FALSE}
+
+# PCA as we preformed in class
+
+PCA_model2 <- princomp(scor)
+eigen_values <- PCA_model2$sdev^2
+eigen_vectors <- PCA_model2$loadings[1:5,]
+psy_hat_1 <- eigen_values[1]/sum(eigen_values)
+psy_hat_2 <- eigen_values[2]/sum(eigen_values)
+
+# eigen_values
+# eigen_vectors
+# psy_hat_1
+# psy_hat_2
+
+# BOOTSTRAP PCAs
+
+B <- 200
+
+psy1_star <- rep(NA, B)
+psy2_star <- rep(NA, B)
+
+star_mat1 <- matrix(NA, nrow  = 5, ncol = B)
+star_mat2 <- matrix(NA, nrow  = 5, ncol = B)
+
+for (b in 1:B) {
+  
+  Boot_ind <- sample(1:88, size = 88, replace = T)
+  Boot_samp <- scor[Boot_ind, ]
+  
+  Boot_PCA <- princomp(Boot_samp)
+  Boot_eigenvalues <- Boot_PCA$sdev^2
+  Boot_eigenvectors <- Boot_PCA$loadings[1:5,]
+  
+  for (j in 1:2) { 
+    if (Boot_eigenvectors[1, j]*eigen_vectors[1, j] < 0) { 
+      Boot_eigenvectors[, j] <- -Boot_eigenvectors[, j] 
+    } 
+  }
+  
+  psy1_star[b] <- Boot_eigenvalues[1]/sum(Boot_eigenvalues)
+  psy2_star[b] <- Boot_eigenvalues[2]/sum(Boot_eigenvalues)
+  
+  star_mat1[,b] <- Boot_eigenvectors[,1]
+  star_mat2[,b] <- Boot_eigenvectors[,2]
+  
+}
+
+# PCA on correlation matrix
+
+PCA_model1 <- prcomp(scor, scale. = T)
+eigen_values1 <- PCA_model1$sd^2
+eigen_vectors1 <- PCA_model1$rotation[1:5,]
+psy_hat_1_mod1 <- eigen_values1[1]/sum(eigen_values1)
+psy_hat_2_mod1 <- eigen_values1[2]/sum(eigen_values1)
+
+# eigen_values1
+# eigen_vectors1
+# psy_hat_1_mod1
+# psy_hat_2_mod1
+
+# BOOTSTRAP PCAs
+
+B <- 200
+
+psy1_star_mod1 <- rep(NA, B)
+psy2_star_mod1 <- rep(NA, B)
+
+star_mat1_mod1 <- matrix(NA, nrow  = 5, ncol = B)
+star_mat2_mod1 <- matrix(NA, nrow  = 5, ncol = B)
+
+for (b in 1:B) {
+  
+  Boot_ind <- sample(1:88, size = 88, replace = T)
+  Boot_samp <- scor[Boot_ind, ]
+  
+  Boot_PCA <- prcomp(Boot_samp, scale. = T)
+  Boot_eigenvalues <- Boot_PCA$sd^2
+  Boot_eigenvectors <- Boot_PCA$rotation[1:5,]
+  
+  # Align signs with original PCA eigenvectors
+  for (j in 1:2) { 
+    if (sum(Boot_eigenvectors[1, j] * eigen_vectors1[1, j]) < 0) { 
+      Boot_eigenvectors[, j] <- -Boot_eigenvectors[, j] 
+    } 
+  }
+  
+  psy1_star_mod1[b] <- Boot_eigenvalues[1]/sum(Boot_eigenvalues)
+  psy2_star_mod1[b] <- Boot_eigenvalues[2]/sum(Boot_eigenvalues)
+  
+  star_mat1_mod1[,b] <- Boot_eigenvectors[,1]
+  star_mat2_mod1[,b] <- Boot_eigenvectors[,2]
+  
+}
+
+```
+
+## Question 2.a: Covariance matrix PCA results
+
+### Comparison of Bootstrap estimates and original estimates:
+
+```{r results='asis', fig.width=12, fig.height=5, dpi=300, echo=FALSE}
+
+    cat(message("Bootstrap estimate for first eigenvalue: \n", mean(psy1_star),
+    "\noriginal estimate: ", psy_hat_1),
+    message("Bootstrap estimate for second eigenvalue: \n", mean(psy2_star),
+    "\noriginal estimate: \n", psy_hat_2),
+    message("Bootstarp estimate of first eigenvector: \n", rowMeans(star_mat1),
+    "\noriginal estimate: \n", eigen_vectors[,1]),
+    message("Bootstarp estimate of second eigenvector: \n", rowMeans(star_mat2),
+    "\noriginal estimate: \n", eigen_vectors[,2]))
+    
+```
+
+### Bootstrap estimates of standard errors:
+
+```{r results='asis', fig.width=12, fig.height=5, dpi=300, echo=FALSE}
+
+    cat(message("Bootstrap estimate for SE of variance % explained by first 2 eigenvalues: \n", sd(psy1_star+psy2_star)),
+    message("Bootstrap estimate of SEs of eigenvector 1 components: \n", apply(star_mat1, 1, sd)),
+    message("Bootstrap estimate of SEs of eigenvector 2 components: \n", apply(star_mat2, 1, sd)))
+    
+```
+
+## Question 2.b: Correlation matrix PCA results
+
+### Comparison of Bootstrap estimates and original estimates:
+
+```{r results='asis', fig.width=12, fig.height=5, dpi=300, echo=FALSE}
+
+    cat(message("Bootstrap estimate for first eigenvalue: \n", mean(psy1_star_mod1),
+    "\noriginal estimate:\n", psy_hat_1_mod1),
+    message("Bootstrap estimate for second eigenvalue: \n", mean(psy2_star_mod1),
+    "\noriginal estimate:\n", psy_hat_2_mod1),
+    message("Bootstarp estimate of first eigenvector: \n", rowMeans(star_mat1_mod1),
+    "\noriginal estimate:\n", eigen_vectors1[,1]),
+    message("Bootstarp estimate of second eigenvector: \n", rowMeans(star_mat2_mod1),
+    "\noriginal estimate:\n", eigen_vectors1[,2]))
+
+```
+
+### Bootstrap estimates of standard errors:
+
+```{r results='asis', fig.width=12, fig.height=5, dpi=300, echo=FALSE}
+
+    cat(message("Bootstrap estimate for SE of variance % explained by first 2 eigenvalues: \n", sd(psy1_star_mod1 + psy2_star_mod1)),
+    message("Bootstrap estimate of SEs of eigenvector 1 components: \n", apply(star_mat1_mod1, 1, sd)),
+    message("Bootstrap estimate of SEs of eigenvector 2 components: \n", apply(star_mat2_mod1, 1, sd)))
+
+```
+
+## Question 2.c: Comparison of Covariance and Correlation matrix results
+
+
+The results of the PCAs can be compared by examining the above outputs. 
+Both Principal component analyses give very similar results, in terms of both their Bias and their variation.
+It should however be noted that the results displayed here are after incorporating sign alignment of the estimates to the PCA eigenvectors (as we discussed in class). Interestingly, without sign alignment, the correlation matrix PCA performed very poorly compared to the covariance matrix PCA. 
+Incorporating the sign alignment in the code, mainly enhanced the accuracy of the correlation matrix PCA (compared to without sign alignment), and did not have much influence on the covariance matrix PCA. Indeed after applying the sign alignment, Both PCAs produce very similar accuracy when compared to their respective parameters. Both PCAs SEs of percentage of variance explained by the first 2 eigenvalues are very small. Both estimates for the first eigenvector are very good with very small SEs (The correlation matrix SEs are sligtly smaller). The estimates for the second eigenvector are less good for both models, and the correlation matrix seems to have higher SEs than the covariance matrix for these estimates.  
+
+# Question 3
+
+## Semi-parametric model
+
+We sample $\varepsilon_i^*$ from the empirical distribution of the noise. Then we define:
+
+$$
+\mathbf{Y}_b^* = C \hat{\beta} + \varepsilon_i^*, \quad \text{where } \hat{\beta} = (C^\top C)^{-1} C^\top Y
+$$
+
+Thus,
+$$
+\hat{\beta}_b^* = (C^\top C)^{-1} C^\top \mathbf{Y}_b^*
+$$
+
+## Non-parametric model
+
+We resample pairs of $(C_i, Y_i)$ from their empirical distribution $\hat{F}_{Emp}$. This way we obtain $(C_b^*, Y_b^*)$.
+
+$$
+\Rightarrow \hat{\beta}_b^* = (C_b^{*\top} C_b^*)^{-1} C_b^{*\top} Y_b^*
+$$
+
+## Diagram of non-parametric and semi-parametric models 
+
+```{=latex}
+\begin{tikzpicture}[
+    node distance=1.8cm and 0cm,
+    every node/.style={align=center},
+    box/.style={rectangle, draw, rounded corners, fill=blue!5, text width=6.5cm, minimum height=1cm, font=\small},
+    process/.style={rectangle, draw, fill=red!5, minimum height=1cm, font=\small}
+]
+
+% Original sample
+\node[box] (real) {Real World: \\ $F = (C, Y)$ \\ $\hat{\beta} = (C^\top C)^{-1} C^\top Y$};
+
+% Semi-parametric
+\node[process, below left=of real] (semi1) {Semi-parametric Bootstrap};
+\node[box, below=0.5cm of semi1] (semi2) {Sample $\varepsilon_i^*$ {from empirical noise dist.} $\hat{G}_{Emp}$ \\ $Y^*_b = C \hat{\beta} + \varepsilon^*$};
+\node[box, below=0.5cm of semi2] (semi3) {$\hat{\beta}_b^* = (C^\top C)^{-1} C^\top Y^*_b$};
+
+% Non-parametric
+\node[process, below right=of real] (nonp1) {Non-parametric Bootstrap};
+\node[box, below=0.5cm of nonp1] (nonp2) {Sample $(C^*, Y^*)$ {from empirical dist.} $\hat{F}_{Emp}$};
+\node[box, below=0.5cm of nonp2] (nonp3) {$\hat{\beta}_b^* = (C^{*\top} C^*)^{-1} C^{*\top} Y^*$};
+
+% Combine
+\node[box, below=7.5cm of real] (estimate) {Estimate properties of $\hat{\beta}$ \\ using $(\hat{\beta}_1^*, \ldots, \hat{\beta}_B^*)$};
+
+% Arrows
+\draw[->] (real) -- (semi1);
+\draw[->] (real) -- (nonp1);
+\draw[->] (semi1) -- (semi2);
+\draw[->] (semi2) -- (semi3);
+\draw[->] (nonp1) -- (nonp2);
+\draw[->] (nonp2) -- (nonp3);
+\draw[->] (semi3.south) -- (estimate.north west);
+\draw[->] (nonp3.south) -- (estimate.north east);
+
+\end{tikzpicture}
+```
+
+```{=latex}
+
+\newgeometry{left=0.2in, right=0.2in, top=0.75in, bottom=0.75in}
+\begin{table}[ht]
+\centering
+\caption{Summary of semi-parametric and non-parametric bootstrap models}
+\begin{tabular}{lllll}
+\toprule
+Bootstrap Model & Covariates $\mathbf{C}$ & Response $\mathbf{Y}$ & Resampling Method & Coefficients $\hat{\boldsymbol\beta}^*$ \\
+\midrule
+Semi-parametric 
+& $\mathbf{C}$ = original (fixed) 
+& $\mathbf{Y}^*$ = resampled 
+& $\mathbf{Y}^* = \mathbf{C} \hat{\boldsymbol\beta} + \boldsymbol\epsilon^*$, where $\boldsymbol\epsilon^* \sim \hat{G}$
+& $\hat{\boldsymbol\beta}^* = (\mathbf{C}^\top \mathbf{C})^{-1} \mathbf{C}^\top \mathbf{Y}^*$ \\
+\addlinespace
+Non-parametric 
+& $\mathbf{C}^*$ = resampled 
+& $\mathbf{Y}^*$ = resampled 
+& $(\mathbf{C}^*, \mathbf{Y}^*)$ sampled from $\hat{F}$ 
+& $\hat{\boldsymbol\beta}^* = (\mathbf{C}^{*\top} \mathbf{C}^*)^{-1} \mathbf{C}^{*\top} \mathbf{Y}^*$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+```
