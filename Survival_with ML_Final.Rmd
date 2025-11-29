@@ -1,0 +1,1350 @@
+---
+title: "Survival Analysis with ML - Final Project"
+author: "Yoni Green an Uri Barak"
+date: '01/08/2025'
+output:
+  pdf_document: default
+  html_document:
+    df_print: paged
+header-includes:
+- \usepackage{amsmath}
+- \usepackage{booktabs}
+- \usepackage{xcolor}
+- \usepackage{tikz}
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(
+  message = FALSE,
+  warning = FALSE,
+  fig.align ='center'
+)
+
+```
+
+```{r libraries, fig.width=7, fig.height=5, echo=FALSE ,cache=TRUE}
+
+library(rmarkdown)
+library(knitr)
+library(kableExtra)
+library(latexpdf)
+library(tinytex)
+library(tikzDevice)
+library(BART)
+library(mvtnorm)
+library(dbarts)
+library(TCGAbiolinks)
+library(SummarizedExperiment)
+library(limma)
+library(SIS)
+library(dplyr)
+library(randomForestSRC)
+library(broom)
+library(glmnet)
+library(pec)
+
+```
+
+### **Introduction and Motivation**
+
+Survival prediction is often formulated in terms of outcome classes
+(e.g., good versus poor prognosis). However there is a lot of variation within prognostic categories, which can make it difficult to accurately predict the time-to-event for a given individual. Improved accuracy can be obtained by associating time-to-event measures with gene expression profiles. Survival analysis requires accounting for right-censored outcomes. Common models which account for the presence of right-censoring include standard multivariable survival methods, such as Cox PH. Standard survival methods however cannot efficiently be applied to gene expression data, where the number of covariates, $P$ is larger than the number of observations $n$. Many strategies have been proposed to deal with the high dimensionality problem. These include using: linear combinations of covariates obtained via partial least squares method, principal components and penalized versions of the cox PH model. Although these strategies do manage to address the issue with some success, they fail to incorporate complex interactions between covariates, due to modeling genes in an additive and linear fashion. Ensemble methods are a widely used alternative which enable flexible modeling of interactions that are more stable in high dimensional settings. Ensemble methods use linear combinations of trees and have been shown to achieve high predictive accuracy. Extensions of Ensemble methods, tailored to account for censored data, often called "Survival Ensembles" have been introduced into the literature. In general, these ensemble methods estimate a survival function for each terminal node of the tree and then perform predictions by dropping new observations down the tree. Although the use of Bayesian Ensembles has been shown to increase performance for nomial and continuous responses, its application of Bayesian survival ensembles has been limited.
+
+### **The Current Paper: Bayesian Ensemble Methods for Survival Prediction in Gene Expression Data**
+
+The authors propose a Bayesian survival ensemble framework for high dimensional data. They illustrate their methodology on three popular survival models:
+Cox PH, Weibull and Accelerated Failure Time (AFT). Their method also provides a means for variable selection based on controlling the False Discovery Rate (FDR). Our project will focus on the authors application of their methodology on the Cox PH model, as this is the most common survival analysis model and the one we most strongly emphasized during the course. We will begin by providing a detailed explanation of the methodology for the Bayesian ensemble-based PH framework, followed by a comparison of their method with a RSF model and a classic Cox PH model.
+
+### **Theoretical Backround and Statistical Framework**
+
+**Notation**
+
+The observed data is $(t_i, \delta_i, X_i), \,\ i = 1,\dots,n$, $\quad$
+
+where $t_i$ is the observed survival (i.e., time-to-event or right-censoring time), $\delta_i$ is the event indicator (1 for patients who experience the event, 0 for censored individuals) and $X_i \in \mathbb{R}^p$ is the covariate vector.
+
+**Classical Survival Analysis**
+
+Modeling survival data is usually executed in a two-step process:
+
+1. Specify a sampling distribution $p(t|f(X))$ conditional a function of the covariates $f(X)$. For example, modeling the hazard function in Cox PH, or directly modeling the survival time.
+2. Specify the function $f(X)$, which is used to model the covariate effects. Common assumptions are that the effects are linear in nature and independently related to survival: $f(X)=X^T\beta$ where $\beta$ is $p$-dimensional vector of regression coefficients that expresses the covariate effects on survival time or hazard.
+
+According to the authors, this approach has 2 main drawbacks:
+
+- The underlying assummptions are restrictive and not nessecarily realistic.
+- The estimation of $\beta$ can become unstable in the high-dimensional context.
+
+Dimensionality reductions techniques, as described above, give a partial solution to this issue, however if $f$ is non-linear, these methods may be insufficient for producing accurate predictions, due to lack of flexibility.
+
+**Cox PH Model**
+
+Recall that the Cox PH model models the hazard function $h(t)$ as $h(t|x) = h_0(t)e^\omega$,
+
+where $h_o(t)$ is the baseline hazard and $\omega$ is some linear function of the covariates (for the Cox PH model).
+
+The joint conditional survival function of $t$ is then given by $ S(t|\omega, Λ) = \large e^{-\sum^n_{i=1}\Lambda(t_i) \Large e^{\omega_i}}$,
+
+where $\Lambda(t) = \int^t_0 \, h_0(u) \,du$ denotes the cumulative hazard function.
+
+**Bayesian Additive Regression Trees (BART)**
+
+In what follows, we breifly describe BART, based on the 2010 paper *BART:Bayesian Additive Regression Trees* by Chipman, George and McCulloch.
+Note that we slightly deviate from the notation in the original BART paper.
+
+The BART algorithm framework includes two main components. The first is the additive trees component which resembles frequenstist ensemble methods. The second is the Bayesian component, which includes imposing a prior over the entire set of parameters in the sum-of-trees model.   
+
+1. *The additive trees component:*
+
+Let $T$ be a a decision tree, containing both internal and terminal nodes. The internal nodes are created by recursive partitions (binary splits of the data), which are chosen based on splitting rules. Splitting rules are defined by splitting variables and cut-off values. Each tree is is indexed by $B$ terminal nodes, with respective means $(\mu_1,\dots,\mu_B)$, where $\mu_b$ is the average of observations assigned to terminal node $b$. Observations are assigned terminal nodes by dropping them down the tree according to the splitting rules.
+
+Therefore, each observation can be mapped by a function
+$f(X_i) = g(x_i, T, \mu)$. We can then approximate $f$ by
+$\hat{f}(X) = \sum^M_{m=1} g(X; T_m;\mu_m)$, where M is the total number of trees is our model.
+
+2. *The prior regularization component:*
+
+The justification of choice of priors for the parameters takes a few aspects into account. Firstly, it is convienient to use conjugate priors. Furthermore,for simplicity and computational efficiency, it is useful to use independent priors, and share priors across tree parameters. For example, use the same prior $p(T_m) \,\ ∀m \in \{1,\dots, M\}$  and the same prior for all $p(\mu_{m,b}|T_m)$.
+Then:
+
+$$
+p(f) = \prod^M_{m=1} p(T_m, \mu_m)
+= \prod^M_{m=1} p(\mu_m|T_m) \cdot p(T_m)
+$$
+
+The authors of BART give three considerations for choosing the prior $p(T_m)$:
+
+- The probability of a node of depth $d$ being non-terminal is given by
+$c(1+d)^u$, where $c \in [0,1]$ and $u \in (-\infty, 0]$. These parameters can be tuned impose probability distributions over the number of terminal nodes.
+Keeping the trees small allows them to capture both main effects and interactions of varying complexity.
+
+- Uniform prior over splitting variables for internal nodes
+
+- Conditional on the splitting variable, Uniform prior over splitting values
+
+We will further discuss the choice of priors for the ensemble-based PH model in the next section.
+
+**Bayesian Ensemble-based PH**
+
+The goal is to model $\omega$ using a non-parametric Bayesian ensemble approach.
+
+The first step is to establish a posterior distribution for
+$(\omega, \Lambda)$, however the likelihood function associated with the Cox PH model makes it impossible to express conditional distributions of the parameters $(\omega, \Lambda)$ in closed form. Therefore, this would require extremely computaional heavy use of MCMC.
+
+To avoid this, the authors use two simplifying assumptions:
+
+1. The authors assume a Gamma process prior for $\Lambda: \Lambda \sim \mathcal{GP}(a\Lambda^*, a)$, where $\Lambda^*$ is the mean process and $a$ is a weight parameter. This allows us to analyticaly integrate the $\Lambda$ vector out, and obtain a closed form expression for the marginal likelihood conditional on $\omega$:
+
+$$
+L(t \mid \omega) = \prod_{i=1}^n e^{\left( a \log \left( 1-\frac{e^{w_i}}{a+ \sum_{l \in \mathcal{R}_{t_i}} e^{w_l}} \right) \Lambda^*(t_i) \right)} \cdot \left( a \lambda^*(t_i) \cdot -\log \left( 1-\frac{e^{\omega_i}}{a+ \sum_{l \in \mathcal{R}_{t_i}} e^{w_l}} \right) \right)^{\delta_i}
+$$
+
+Recall that a Gamma process is a stochastic process for which increments over time follow a Gamma distribution. Formally:
+
+If $\Lambda \sim \mathcal{GP}(a \Lambda^*, a)$
+
+It has the following properties:
+
+- $\Lambda(0) = 0$
+- $\Lambda(t)$ is non-decreasing and right-continuous
+- Independent increments: for $(0 \leq s < t)$, the increment
+$(\Lambda(t) - \Lambda(s))$ is distributed as follows:
+$\Lambda(t) - \Lambda(s) \sim \mathrm{Gamma} \left( a \left[\Lambda^*(t) - \Lambda^*(s) \right], a \right)$.
+
+2. Latent variable construction: the authors express $\omega_i, \,\ i = 1,\dots,n$ as random latent variables, conditional on the $t_i$ being independent of the the covariates $X_i$. They do this by using using a factorization:
+$p(t_i|\omega_i) \, p(\omega_i|X_i)$, where $\omega_i = f(X_i) + \epsilon_i, \,\epsilon_i \sim \mathcal{N}(0, \sigma^2)$ is a latent error term.
+
+These assumptions have two main advantages:
+
+- Incorparates an error term which can account for unexplained sources of variation (e.g., variables not included in the model).
+- Preserves conjugancy, which enables the use of efficient MCMC techniques, such as Gibbs (which requires knowledge about the conditional distribution).
+
+The next step is estimating $f$ using BART. The authors closely follow the recommendations in the original BART paper.
+
+The chosen priors are as follows:
+
+- $t|\omega \sim L(t|\omega)$
+- $\omega_i|(f(X_i), \sigma^2) \sim \mathcal{N}(f(X_i), \sigma^2)$
+- $f(X_i)|\Phi \sim Tree(\Phi)$
+- $\sigma^2 \sim \eta \nu / \chi^2_\nu$
+
+Where $\Phi = (T_1,\mu_1,\dots, T_M,\mu_M)$ and $Tree$ includes the following:
+Uniform priors for both splitting variables and cut-offs, conditional on splitting varaibles. For controlling tree depth, they use $0.95(1+d)^{-2}$. This gives the following probabilities for $1, 2, 3, 4$ and $\ge 5$ terminal nodes: $0.05, 0.55, 0.28, 0.09$ and $0.03$.
+
+**Sampling from the Posterior Distributions**
+
+The authors use a Gibbs sampler to estimate the set of parameters
+$(\omega, \Phi , \sigma^2)$. Gibbs sampling iterates $k = 1,\dots,K$ times through the following steps:
+
+1. Update $\Phi$ using the BART backfitting MCMC algorithm
+
+2. Update $\sigma^2 | \Phi$ using a Gibbs sampler
+
+3. Update $\omega | \sigma^2, \Phi$ using a Metropolis-Hastings algorithm,
+with proposal density $q(\omega_i, \omega_i^*)$, that generates transitions from $\omega_i to \omega_i^*$. The acceptance probability is then:
+
+$$
+\pi_{\omega_i} = min \left( 1,
+\frac{p( \omega_i^* | \omega_{l \ne i}, X, t)q(\omega_i^*, \omega_i)}
+{p( \omega_i | \omega_{l \ne i}, X, t)q(\omega_i, \omega_i^*)}
+\right)
+$$
+
+**Feature selection using Bayesian FDR**
+
+Using the MCMC algorithms described in the previous section, we obtain K posterior samples of the parameter set $(\omega, \Phi, \sigma^2)$.
+
+Then, we can define $p_j = \frac{1}{K} \sum^K_{k=1} \mathbb{I}_{\{ \gamma_j \,\ \in \,\ X^{(k)} \}}$, to be the posterior probability of the inclusion of the $j$'th feature.
+
+Then, $(1-p_j)$ can be interpreted as the local FDR for gene j. Recall the local FDR is the conditional probability (given some test statistic), that the null hypothesis is true. The local FDRs can then be used to calculate the average Bayesian FDRs (Morris et al., 2008), which is done by sorting the $p_j$s in increasing order and claculating
+max$(j^*: \frac{1}{|p_j \le p_{j^*}|} \sum^{j^*}_{j = 1} [1 - p_j] < \alpha)$. This is a popular method for controlling the global FDR at level $\alpha$.
+
+Then we can select the set of features $\{ j: p_j \le p_{j^*}\}$.
+
+### **Methods**
+
+**Data**
+
+We used RNA data for 431 patients with bladder urothelial carcinoma, which we obtained from  http://gdac.broadinstitute.org/. The dataset we used consisted of a total of 60,660 features. We also extracted the observed survival (OS) time (death / censoring) and event status. 8 patients were removed due to having $\le 0$ OS time. We also applied an initial feature filter, in which we calculated the log transformed variance of all genes, and kept only the 1000 most variable genes. Therefore, the final dataset had dimensions $423 \times 1000$
+
+**Description of models and Hyper-parameters**
+
+We implemented 3 models:
+
+1. A Cox PH model. We used iterative SIS with lasso penalty and BIC tuning method for feature section (using SIS R package). We then fit a Cox PH model using the selected features. We also ran a Cox PH model with Lasso penalty and examined the performance over varying penalty values.
+
+2. A Random Survival Forest model (RSF) (R package randomForestSRC), with 1000 trees, log-rank splitting rule and minimum terminal node size of 15. Bootstrap sampling was used for observations, and model performance was assessed using out-of-bag (OOB) data at every 10 iterations. 500 variables were subsampled at each split. We used the built-in variable importance measure “random”, which compares performance with splits over a specific feature with random splits over its values.
+
+3. A Bayesian ensemble-based PH model, as described above. We used a total of XXX Gibbs iterations. Our framework used the following components:
+
+*Gamma Process Hyper-parameters* 
+
+- $\Lambda*(t) = 10t$
+- $\lambda* = 10$
+- $a = 5$
+
+*MCMC*
+
+For BART, we used the dbarts R package, with default number of trees: 200. We initialized the omegas at random draws from a standard normal distribution, and initialize $\sigma$ at the empirical standard deviation of the omegas. Then, at every iteration we update the $residual error prior$. This allows us to overcome the default dbarts algorithm, which in absence of an input standard deviation value, fits a linear model to the response variable, with all possible features, to estimate the residual variance. Since $n>>p$, we of course obtain a perfect fit, thereby giving NAN $\hat{\sigma}$. The rest of our methodology follows that described in the paper. At each iteration, We used proposals $\omega^*_i = \omega_{i-1} + \mathcal{N}(0, 2)$.
+
+*Omega Posterior*
+
+The Posterior omega that the authors reference in their supplementary material (which can be found in our references) suffers from a few errors.
+
+Firstly, they erroneously state that the posterior is proportional to what they seem to confuse with the log posterior. Secondly, (what we assume that they meant to be) the log-posterior is incorrectly written. 
+
+The correct posterior and respective log-posterior (which we used) are written as follows:
+
+$$
+p(\omega \,|\, \Lambda, X, \sigma^2, t, \delta) \propto
+MVN(f(X), \sigma^2 \mathbf{I})
+\prod^n_{i=1} (a \lambda^*(t_i) W_i)^{\delta_i}
+\large{e^{-\sum^n_{i=1} aW_i \Lambda^*(t_i)}}
+$$
+
+Where $W_i = -\log {\left( 1-\frac{e^{\omega_i}}{a+ \sum_{l \in \mathcal{R}_{t_i}} e^{w_l}} \right)}$
+
+$$
+\log{p(\omega \,|\, \Lambda, X, \sigma^2, t, \delta)} \propto
+-\sum^n_{i=1} aW_i \Lambda^*(t_i) 
++ \sum^n_{i=1} {\delta_i}\log (a \lambda^*(t_i) W_i)
+- \frac{1}{2\sigma^2} (\omega - f(x))^T \mathbf{I} (\omega - f(x))
+$$
+
+*Variable Selection using Bayesian FDR*
+
+We calculated the Bayesian FDR for all 1000 features and assessed the model's feature selection by fitting a Cox PH model with the top features, based on Fdr, as covariates. We did this for the top 
+$l = 5,\dots,50$ features.
+
+All models were trained on the same training set, which consisted of 316 observations. Their performance was assessed on the prediction of 107 test observations. Performance is assessed via C-index.
+
+### **Results**
+
+Our Cox PH model using the features selected via iterative SIS consisted of a total of 13 genes. The in-sample C-index was 0.746. The performance on the test set was however much lower: 0.360.
+full model results are displayed in table 2. The lasso model produced very similar results in terms C-index. Therefore, it was not further examined. The C-index and number of coefficients for different penalty values can be seen in figure 1. 
+  
+For our RSF model, we obtained a OOB C-index of 0.551.
+The RSF C-index for our test set was 0.383. The 
+The top 10 predictive genes based on the built in variable importance in R are displayed in table 2.
+
+Finally, We implemented the Bayesian ensemble-based PH model, as described above. We obtained a test C-index of XXXX. The obtained test C-indices using Cox PH models with varying number of top features, based on FDR, are visualized in figure 2. The best test performance was obtained using the $l = XXX$. 
+The top 10 genes are displayed in table 2.
+
+### **Discussion**
+
+Our results indicate that within the ultra-high-dimensional context, the popular survival analysis methods have limited success. In fact, both Cox PH and RSF, a non-Bayesian ensemble method, perform extremely poorly on the test data.
+
+```{r data, results='asis', fig.width=7, fig.height=5, echo=FALSE, cache=TRUE, include=FALSE}
+
+# # *********
+# # Import the data
+# 
+# query <- GDCquery(
+#   project = "TCGA-BLCA",
+#   data.category = "Transcriptome Profiling",
+#   data.type = "Gene Expression Quantification",
+#   workflow.type = "STAR - Counts"
+# )
+# 
+# # *********
+# # Download the data
+# # Also takes a few minutes to run - about 10 min...
+# 
+# GDCdownload(query, method = "api")
+# dat <- GDCprepare(query = query, save = TRUE, save.filename = "exp.rda")
+# 
+# # *********
+# # Gene expression data preprocessing
+# 
+# ## Remove genes with no expression among many observations
+# ## Calculate Z-scores for genes and classify to "intact" versus disregulated
+# 
+rna <- as.data.frame(SummarizedExperiment::assay(dat))
+cat("Original dimensions =", dim(rna))
+
+
+# Filter top 2000 most variable genes
+# After normalization & log-transformation
+
+# Sum counts per sample (column sums)
+lib_sizes <- colSums(rna)
+rna_cpm <- sweep(rna, 2, lib_sizes, FUN = "/") * 1e6
+
+rna_log <- log2(rna_cpm + 1)
+gene_vars <- apply(rna_log, 1, var)
+ordered_genes <- names(sort(gene_vars, decreasing = TRUE))
+top2000_genes <- ordered_genes[1:1000]
+rna_filtered <- rna_log[top2000_genes, ]
+
+dim(rna_filtered)
+
+
+# *********
+# Extracting OS and status from clinical data
+
+clinical <- data.frame(dat@colData)
+
+# Observed survival time
+
+clinical$OS <- ifelse(is.na(clinical$days_to_death), clinical$days_to_last_follow_up, clinical$days_to_death)
+
+# table(clinical$vital_status)
+
+clinical$status <- ifelse(clinical$vital_status == "Alive", 0,1)
+
+# create a subset from original clinical data
+
+new_clinical <- clinical[, c("OS", "status")]
+rownames(new_clinical) = rownames(clinical)
+new_clinical$OS[new_clinical$OS <= 0] = NA
+head(sort_by(new_clinical, new_clinical$OS))
+
+cat("Number of observations =", nrow(new_clinical))
+
+# *********
+# Merge RNA and clinical data
+
+surv_data = data.frame(new_clinical, t(rna_filtered)[rownames(new_clinical),])
+surv_data <- surv_data[!is.na(surv_data$OS), ] # remove missing data
+
+cat("final data dimensions =", dim(surv_data))
+
+# Divide sample into training and test
+
+set.seed(3)
+
+test_index = sample(1:nrow(surv_data), 431*0.25) # 25%
+
+surv_train = surv_data[- test_index,]
+surv_test = surv_data[test_index,]
+
+cat("\nTraining set has", nrow(surv_train), "observations",
+    "\nTest set has", nrow(surv_test), "observations")
+
+OS = surv_train$OS
+status = surv_train$status
+
+# *********
+# Create training matrix for SIS and BART
+
+X_train <- surv_train[, !(colnames(surv_train) %in% c("OS", "status"))]
+X_train[] <- lapply(X_train, function(x) as.numeric(as.character(x)))
+
+X_test <- surv_test[, !(colnames(surv_test) %in% c("OS", "status"))]
+X_test[] <- lapply(X_test, function(x) as.numeric(as.character(x)))
+
+```
+
+
+```{r Cox_PH, results='asis', fig.width=7, fig.height=5, echo=FALSE, cache=TRUE, include=FALSE}
+
+# Cox PH model using SIS feature selection
+
+X_train = as.matrix(X_train)
+# X_test = as.matrix(X_test)
+
+SIS_FS = SIS(X_train, Surv(OS, status), family = "cox",
+            penalty = "lasso", tune = "bic")
+
+selected_features = SIS_FS$ix
+
+cox_model <- coxph(Surv(OS, status) ~., data = as.data.frame(X_train[, selected_features]))
+
+lp_test <- predict(cox_model, newdata = X_test, type = "lp")
+
+c_index_result <- concordance(Surv(surv_test$OS, surv_test$status) ~ lp_test)
+
+cat("Cox PH model C-index =", c_index_result$concordance, "\n")
+
+```
+
+```{r RSF, results='asis', fig.width=7, fig.height=5, echo=FALSE, cache=TRUE, include=FALSE}
+
+# Random Survival Forest
+
+rsf_model <- rfsrc(Surv(OS, status) ~ .,
+                  data = surv_train,
+                  ntree = 1000,
+                  splitrule = "logrank",
+                  nodesize = 15,
+                  mtry = 500,
+                  importance = "random",
+                  block.size = 10,
+                  samptype = "swr")
+
+rsf_pred = predict.rfsrc(rsf_model, newdata = X_test)
+risk_score <- rowSums(rsf_pred$chf)
+
+c_index_rsf <- concordance(Surv(surv_test$OS, surv_test$status) ~ risk_score, data = surv_test)
+
+
+cat("Mean OOB RSF C-index =", 1 - mean(rsf_model$err.block.rate), "\n")
+cat("RSF model C-index on test set =", c_index_rsf$concordance, "\n")
+
+```
+
+```{r Cox_PH_Enet, results='asis', fig.width=15, fig.height=5, dpi=300, echo=TRUE, cache=TRUE}
+
+lasso_pens <- seq(0.01, 0.15, 0.005)
+
+  num_coeffs <- numeric(length(lasso_pens))
+  lasso_c_index <- numeric(length(lasso_pens))
+  
+for (pen in 1:length(lasso_pens)) {
+    
+  cox_EN <- glmnet(x = X_train, y = Surv(OS, status), family = "cox", 
+                       alpha = 1, lambda = lasso_pens[pen])
+      
+  sparse_coeffs <- as.vector(coef.glmnet(cox_EN))
+  nonzero_coeffs_EN <- sparse_coeffs[sparse_coeffs != 0]
+      
+  num_coeffs[pen] <- length(nonzero_coeffs_EN)
+      
+  lp_test_EN <- predict(cox_EN, as.matrix(X_test), type = "link")
+  risk_score_EN <- exp(lp_test_EN)
+      
+  lasso_c_index[pen] <- concordance(Surv(surv_test$OS, surv_test$status) ~ risk_score_EN)$concordance
+    
+}
+
+par(mfcol = c(1, 2))
+  
+plot(lasso_pens, lasso_c_index,
+      main = "C-index on test set as a function of E-net penalty",
+      col = "steelblue", pch = 16, type = "b",
+      xlab = "Lasso Penalty", ylab = "Test C-index")
+plot(lasso_pens, num_coeffs,
+      main = "Number of non-zero coefficients as a function of E-net penalty",
+      col = "deeppink3", pch = 16, type = "b",
+      xlab = "Lasso Penalty", ylab = "Number of non-zero coefficients")
+
+  
+```
+
+
+```{r Cox_PH_Enet2, results='asis', fig.width=15, fig.height=5, dpi=300, echo=TRUE, cache=TRUE}
+
+lasso_model <- glmnet(x = X_train, y = Surv(OS, status), family = "cox", 
+                     alpha = 1, lambda = 0.01)
+
+sparse_coeffs <- as.vector(coef.glmnet(lasso_model))
+names(sparse_coeffs) <- rownames(coef.glmnet(lasso_model))
+nonzero_coeffs_EN <- sparse_coeffs[sparse_coeffs != 0]
+
+kable(data.frame(nonzero_coeffs_EN), 
+      col.names = c("Feature", "Coefficient"),
+      format = "pipe",
+      caption = paste(length(nonzero_coeffs_EN),
+        " Covariates with non-zero Coefficients for Elastic Net Cox Model"))
+
+```
+
+```{r BART, results='asis', fig.width=7, fig.height=5, echo=FALSE, cache=TRUE, include=FALSE}
+
+# calculates acceptance probability for a single omega
+# dproposal is the density of the proposal density given current omega val
+# phi is vector of tree values sampled from BART fitted to data in single
+# iteration
+# sigma is values of sigma sampled from single iteration of BART
+# surv train is survival training data used to generate the sample to begin
+# with
+# lambda_star_big is the hyperparameter mean process of the gamma process
+# lambda_star_small is the derivative of lambda_star_small
+# a is the weight hyperparameter about the mean of the gamma process
+# acceptance probability is up to constant.
+# omega_prop is proposed omega value
+# i is index of current iteration through omegas (i.e the omega we are changing)
+# omegas is vector of current omegas which is updated
+# during a single MH step
+
+calculate_acceptance_probability_omegas = function(dproposal,
+                                                   phi,
+                                                   sigma,
+                                                   surv_train,
+                                                   lambda_star_big,
+                                                  lambda_star_small,
+                                                    a,
+                                                  omega_prop,
+                                                  i,
+                                                  omegas){
+
+  n = length(omegas)
+
+
+  # proposal omega vector
+  omegas_prop = omegas
+  omegas_prop[i] = omega_prop
+
+  # calculate V_is, V_is for proposal
+  V = c()
+  V_prop = c()
+  for (i in 1:n){
+    t_i = surv_train$OS[i]
+    Ri_idx = which(surv_train$OS >= t_i)
+    V = append(V,
+               sum(exp(omegas[Ri_idx])))
+    V_prop = append(V_prop,
+               sum(exp(omegas_prop[Ri_idx])))
+  }
+
+
+  # calculate Ws, Wprops
+  W = -1 * log(1 - (exp(omegas)/(a + V)))
+  W_prop = -1 * log(1 - (exp(omegas_prop)/(a + V_prop)))
+
+
+
+  # MVN covariance matrix
+  MVN_COV = diag(sigma^2,
+                 nrow=n,
+                 ncol=n)
+
+
+  # event occured
+  idx_event = which(surv_train$status == 1)
+
+
+  # calculate acceptance probability
+  # (enough to calculate joints with different values, conditionals cancel out...)
+  l_numerator = dproposal(omega_prop, omegas[i]) +
+    (dmvnorm(x=omegas_prop,
+             mean=phi,
+             sigma=MVN_COV,
+             log=TRUE
+    ) -
+    sum(a * W_prop * sapply(surv_train$OS, lambda_star_big)) +
+    sum(log(
+      a * sapply(surv_train$OS[idx_event], lambda_star_small) * W_prop[idx_event]
+    ))
+    )
+
+
+  l_denominator = dproposal(omegas[i], omega_prop) +
+    (dmvnorm(x=omegas,
+             mean=phi,
+             sigma=MVN_COV,
+             log=TRUE
+    ) -
+    sum(a * W * sapply(surv_train$OS, lambda_star_big)) +
+    sum(log(
+      a * sapply(surv_train$OS[idx_event], lambda_star_small) * W[idx_event]
+    )))
+  return(exp(l_numerator-l_denominator))
+}
+
+
+# performs a single metropolis hastings step on the omegas
+# proposal is the proposal distribution given: a way to calculate
+# density (dproposal) and generate random sample (rproposal) should be passed. proposal is one dimension: takes a current omega_i and generates
+# a new proposed omega_i
+# phi is a tree fit generated by a single BART step. A vector of size
+# n where n is sample size
+# sigma is a value of sigma generated from the phi in the same step
+# curr is a vector of current values of omegas
+# lambda_star_big is the hyperparameter mean process of the gamma process
+# lambda_star_small is the derivative of lambda_star_small
+# a is the weight hyperparameter about the mean of the gamma process
+# surv_train is the survival training data
+# return the generated omegas vector
+
+generate_omegas_MH = function(dproposal,
+                   rproposal,
+                   phi,
+                   sigma,
+                   curr,
+                   lambda_star_big,
+                   lambda_star_small,
+                   a,
+                   surv_train){
+
+  # omegas begin with megas of last gibbs iteration
+  omegas = curr
+
+  # iterate over omegas
+  for (i in 1:length(curr)){
+
+    # propose new value for omega_i
+    proposal_i = rproposal(curr[i])
+
+    # calculate acceptance probability
+    pi_omega_i = calculate_acceptance_probability_omegas(dproposal=dproposal,
+                                            phi=phi,
+                                            sigma=sigma,
+                                            surv_train=surv_train,
+                                                lambda_star_big=lambda_star_big ,
+                                              lambda_star_small=lambda_star_small,
+                                            a=a,
+                                            omega_prop=proposal_i,
+                                            i=i,
+                                            omegas=omegas)
+    if (is.na(pi_omega_i)){
+      print("encountered a problem:")
+      cat("proposal:", proposal_i, "\n")
+      cat("index: ", i, "\n")
+      cat("curr at index: ", curr[i], "\n")
+      cat("curr: ", curr, "\n")
+
+    }
+    if(runif(1) <= pi_omega_i){
+      # accept
+      omegas[i] = proposal_i
+    }
+  }
+  return(omegas)
+}
+
+
+```
+
+```{r BART_pt2, results='asis', fig.width=7, fig.height=5, echo=FALSE, cache=TRUE, include=FALSE}
+
+# runs MCMC given in paper
+# proposal is the proposal distribution given: a way to calculate
+# density (dproposal) and generate random sample (rproposal) should be passed. proposal is one dimension: takes a current omega_i and generates
+# a new proposed omega_i
+# lambda_star_big is the hyperparameter mean process of the gamma process
+# lambda_star_small is the derivative of lambda_star_small
+# a is the weight hyperparameter parameter about the mean of the gamma process
+# surv_train is the survival training data
+# nburn is number of burned samples
+# nsamples is number of samples generated for rpedictions
+# prints every print_every iterations
+# intiial value is standard multivariate normal
+# expects target to be called OS, censoring to be called status
+# status ==1 means happened, status == 0 means censored.
+# DATA Cannot have NaN values.
+# BART sigma prior hyperparameters are fitted to the data via
+# estimation of sd of initial omegas, not OLS method.
+
+# OUTPUT:::
+# a list with the following:
+## omegas: this is an nrow(surv_test) x nsamples matrix of omegas
+## samples from omega*|Data, x*, each row is a test case, each column
+## is a sample
+## a : the a parameter used for training
+## lambda_star_big: the lambda star big used for training
+## sigmas: sigma samples
+## train_fit: the fitted value at each iteration for the omegas used in MCMC. nrow(surv_train) x nsamples matrix, columns are samples.
+## varcount: a K x p matrix where p is number of covariates.
+## each row is a sample tree ensemble, and each column represents
+## the number of times that corresponding covariate is used to as a
+## splitting decision rule in that ensemble
+
+run_gibbs = function(dproposal,
+                   rproposal,
+                   lambda_star_big,
+                   lambda_star_small,
+                   a,
+                   surv_train,
+                   surv_test,
+                   nsamples=1000,
+                   nburn=500,
+                   print_every=50
+                   ){
+
+  # process training data into X's
+  X_train = surv_train
+  X_train[] = lapply(X_train, function(x) as.numeric(as.character(x)))
+  X_test = surv_test
+  X_test[] = lapply(X_test, function(x) as.numeric(as.character(x)))
+
+
+  # barts sampler control
+  ctrl = dbartsControl(
+  keepTrees       = TRUE,   # keep current trees so the next run warm-starts
+  keepTrainingFits= TRUE,
+  verbose         = FALSE,
+  n.chains        = 1,      # step a single chain if you want a true 1-step loop
+  updateState     = TRUE    # keep R-accessible state up to date
+  )
+
+  K = nsamples + nburn
+  n = nrow(surv_train)
+
+  # initialise omega value to some random value standard multivariate normal
+  omega_curr = rnorm(n=n)
+
+  # calculate empirical estimate
+  sd_omega = sd(omega_curr)
+
+  # initialise barts sampler
+  bart_train_data = X_train[, !(names(X_train) %in% c("OS", "status"))]
+  bart_train_data$y = omega_curr
+  bart_test_data = X_test[, !(names(X_test) %in% c("OS", "status"))]
+  bart_test_data$y = rep(0, nrow(bart_test_data)) ## dummy
+
+  sampler = dbarts(y ~ .,
+                   data=bart_train_data,
+                   test= bart_test_data,
+                   control = ctrl,
+                   sigma = sd_omega)
+
+  # holds sigma samples
+  sigma_samples = numeric(K)
+
+  # holds train omega samples
+  train_omega_samples = matrix(nrow=nrow(X_train),
+                                 ncol=K)
+
+  # test omegas
+  test_predicted_omegas = matrix(nrow=nrow(X_test),
+                                 ncol=K)
+
+  # variable counts
+  total_varcount = matrix(nrow=K,
+                          ncol=((ncol(bart_train_data) - 1)))
+
+
+  for (i in 1:K){
+    # generate BART step
+    bart_out = sampler$run(numBurnIn = 0,
+                           numSamples = 1,
+                           updateState = TRUE)
+
+    # save sigma sample
+    sigma_samples[i] = bart_out$sigma[1]
+
+    # save varcount
+    total_varcount[i, ] = bart_out$varcount
+
+    # add predictions
+    posterior_predictive_omegas = bart_out$test[, 1] +
+      rnorm(n=nrow(surv_test), mean = 0, sd = bart_out$sigma[1])
+
+    test_predicted_omegas[ ,i] = posterior_predictive_omegas
+
+
+    # generate new omegas
+    omega_curr = generate_omegas_MH(dproposal=dproposal,
+                   rproposal=rproposal,
+                   phi=bart_out$train[, 1],
+                   sigma=bart_out$sigma[1],
+                   curr=omega_curr,
+                   lambda_star_big=lambda_star_big,
+                   lambda_star_small=lambda_star_small,
+                   a=a,
+                   surv_train=X_train)
+
+    # save omega sample
+    train_omega_samples[, i] = bart_out$train[, 1]
+
+    # update sampler target
+    sampler$setResponse(omega_curr, updateState = TRUE)
+
+    # update sigma prior
+    sd_omega = sd(omega_curr)
+    sampler$setSigma(sd_omega, updateState = TRUE)
+
+
+    if ((i %% print_every) == 0){
+      cat("iteration: ", i, "\n")
+      cat("omega curr: " ,omega_curr, "\n")
+      cat("predicted_omegas_curr: ", posterior_predictive_omegas, "\n")
+    }
+  }
+
+
+  # burn in
+  test_predicted_omegas  = test_predicted_omegas[, -(1:nburn), drop = FALSE]
+  train_omega_samples = train_omega_samples[, -(1:nburn), drop = FALSE]
+  sigma_samples = sigma_samples[-(1:nburn)]
+  total_varcount = total_varcount[-(1:nburn), , drop = FALSE]
+
+  # build model output object
+  model_output = list(
+                      omegas=test_predicted_omegas,
+                      a=a,
+                      lambda_star_big=lambda_star_big,
+                      sigmas=sigma_samples,
+                      train_fit=train_omega_samples,
+                      varcount=total_varcount
+                      )
+  return(model_output)
+}
+# calculates likelihood of survival given omega. Used for ensemble estimation
+# Lambda star big should be same as training. same for a
+base_survival = function(t,
+                         omega,
+                         a,
+                         lambda_star_big){
+  return((a/(a + exp(omega)))^(a * lambda_star_big(t)))
+}
+
+
+# fitted model survival function at time t.
+# model_output is output of gibbs training
+# i is index of test example to generate the prediction for
+model_survival = function(t,
+                          model_output,
+                          i){
+  result = mean(sapply(model_output$omegas[i, ],
+            function(omega) base_survival(t=t,
+                            omega=omega,
+                            a=model_output$a,
+                            lambda_star_big=model_output$lambda_star_big)))
+
+  return(result)
+}
+
+# given a model output, calculates FDR as per paper.
+# model output is output of gibbs sampling function
+# will throw error if alpha level too small so that
+# threshold cannot be calculated.
+## OUTPUT
+## a list with objects:
+## kept_indeces: the indeces (starting  from 1) of the kept covariates after
+## FDR selection
+## ps: the values of posterior pjs of every covariate
+## thresh: the threshold calculated for filtering
+## alpha: alpha level supplied
+FDR_select = function(model_output,
+                      alpha=0.05){
+  # indicates that sample k (row number)
+  # contains covariate as a predictor (p is column number)
+  indicator_matrix =  apply(model_output$varcount,
+                            c(1, 2),
+                            FUN = function(x) as.numeric(
+                              (x > 0)
+                            ))
+
+  # estimate pj as described in paper
+  pj_vec = colMeans(indicator_matrix)
+
+  # sort in descending order
+  sorted_pj_vec = sort(pj_vec, decreasing = TRUE)
+
+
+  # calculate values overall all j*
+  set_vals = cumsum((1 - sorted_pj_vec))/(1:length(sorted_pj_vec))
+
+  # find index of first element exceeding alpha, take away 1
+  eta = (which((set_vals > alpha))[1]) - 1
+
+  if (eta ==0){
+    # filter filters out all covariates
+    stop("alpha level too small: cannot determine threshold.
+         please choose a bigger alpha")
+  }
+
+
+  # threshold
+  thresh = sorted_pj_vec[eta]
+
+
+  # returned object
+  res = list(kept_indeces=which(pj_vec >= thresh),
+             ps=pj_vec,
+             thresh=thresh,
+             alpha=alpha)
+  return(res)
+
+
+}
+
+```
+
+
+```{r BART_RUN, results='asis', fig.width=7, fig.height=5, echo=FALSE, cache=TRUE, include=TRUE}
+
+options(expressions = 500000)
+
+## example of gibbs sampler usage
+# some sample hyperparameters to try...
+my_r_proposal = function(curr){
+  return(rnorm(1, mean=curr, sd=2))
+}
+my_d_proposal = function(new, curr){
+ return(dnorm(x=new, mean=curr, sd=2))
+}
+
+my_lambda_star_big = function(t){
+  return(10 *  t)
+}
+my_lambda_star_small = function(t){
+  return(10)
+}
+a=5
+
+# sample usage
+model_output =  run_gibbs(dproposal=my_d_proposal,
+                   rproposal=my_r_proposal,
+                   lambda_star_big=my_lambda_star_big,
+                   lambda_star_small=my_lambda_star_small,
+                   a=a,
+                   nburn=1000,
+                   nsamples=5000,
+                   surv_train=surv_train,
+                   surv_test=surv_test,
+                   print_every=50)
+
+```
+
+```{r BART_prediction, results='asis', fig.width=15, fig.height=5, echo=FALSE, cache=TRUE, include=TRUE}
+
+### example FDR selection and plot
+res = FDR_select(model_output, alpha=0.85)
+barplot(res$ps,
+        col = "skyblue",
+        ylab = "posterior pj estimate",
+        xlab = "index of covariate",
+        main = "posterior probabilities of included of covariates, alpha = 0.9")
+# Add horizontal dashed line
+abline(h = res$thresh, col = "red", lty = 2)
+res$kept_indeces
+
+par(mfrow = c(1, 2))
+
+## trace plot of sigmas
+plot(model_output$sigmas,
+     type = "l",
+     main = "Trace Plot of sigma over MCMC iterations",
+     xlab = "Iteration (post burn-in)",
+     ylab = "sigma value", 
+     lwd = 2, col = "steelblue")
+
+## trace plot of a given training omega
+plot(model_output$train_fit[1, ],
+     type = "l",
+     main = "Trace Plot of omega_1 over MCMC iterations",
+     xlab = "Iteration (post burn)",
+     ylab = "Omega_1 value",
+     lwd = 2, col = "darkolivegreen4")
+
+```
+
+```{r BART_C_index, results='asis', fig.width=7, fig.height=5, echo=FALSE, cache=TRUE, include=TRUE}
+
+
+Bart_c_index <- function(surv_test1, model_survival, model_output, 
+                                                target_output = 0.5, lower = 0, upper = 10000) {
+  # Preallocate predictions
+  t_predictions <- numeric(nrow(surv_test1))
+  
+  for (i in 1:nrow(surv_test1)) {
+    
+    # Find time where survival probability reaches target_output
+    t_predictions_root <- uniroot(
+      function(x) target_output - model_survival(x, model_output, i),
+      lower = lower, upper = upper
+    )
+    t_predictions[i] <- t_predictions_root$root
+    
+  }
+  
+  # Compute concordance
+  
+  BART_concordance <- concordance(Surv(surv_test1$OS, surv_test1$status) ~ t_predictions)
+  
+  #cat("Bayesian Ensemble-based PH model C-index =", BART_concordance$concordance, "\n")
+  
+  # Return concordance
+  
+  return(BART_concordance$concordance)
+}
+
+
+# given test data and a list of survival function and a time point t, calculates
+# the brier score. each survival function  i corresponds to the predicted survival
+# function for a test case i
+
+brier_score = function(t,
+                       surv_test,
+                       surv_func_list){
+  n = nrow(surv_test)
+  my_sum = 0
+
+  # get KM estimator
+  surv_obj = Surv(time = as.numeric(surv_test$OS),
+                   event = surv_test$status == 1)
+
+  km_fit = survfit(surv_obj ~ 1)
+
+
+  for (i in 1:n){
+    if (surv_test$OS[i] > t){
+      # add right term
+      my_sum = my_sum + (((1-surv_func_list[[i]](t))^2)/
+                           summary(km_fit, times=t)$surv)
+    }
+    else{
+      if (surv_test$status[i] == 1){
+        my_sum = my_sum + (((surv_func_list[[i]](t))^2)/summary(km_fit, times=surv_test$OS[i])$surv)
+      }
+    }
+  }
+  return(my_sum/n)
+}
+
+
+## calculates brier score for BART based model from paper
+## model_output is output of model
+## bs_indeces are the indeces of the test sample to be used. the length
+## of this vector should be the same as number of test cases. to calculate brier
+## score as is, use bs_indeces=1:nrow(surv_test)
+## surv test is the survival test data fitted to the original model
+brier_score_bart_surv = function(t,
+                                 model_output,
+                                 bs_indeces,
+                                 surv_test){
+  ## brier score for our model
+  surv_func_list = list()
+  for (i in bs_indeces){
+    surv_func_list = append(surv_func_list,
+                            function(t) model_survival(t,
+                                        model_output,
+                                        i))
+
+  }
+
+  bs_surv_test = surv_test[bs_indeces, ]
+
+  return(brier_score(t,
+                    bs_surv_test,
+                    surv_func_list))
+}
+
+Bart_c_index(surv_test, model_survival, model_output)
+brier_score_bart_surv(median(surv_test$OS[surv_test$status==1]),
+                      model_output,
+                      1:nrow(surv_test),
+                      surv_test)
+
+# bart_predictions
+```
+
+```{r Tables, results='asis', fig.width=7, fig.height=5, echo=FALSE, cache=TRUE, include=FALSE}
+
+kable(table(surv_data$status), caption = "Patient status in data")
+
+# summary(surv_data$OS)
+
+# kable(data.frame(fdr_df_sorted$gene[1:10]), 
+#       col.names = "Gene",
+#       Caption = "Top 10 genes based on Bayesian Fdr")
+
+kable(tidy(cox_model, 
+      exponentiate = T), 
+      Caption = "Cox model with features selected via SIS")
+
+glance(cox_model)
+
+kable(head(data.frame(sort(rsf_model$importance, decreasing = T)), 10),
+      col.names = "Gene",
+      Caption = "Top 10 genes based RSF variable importance")
+
+
+```
+
+```{r Figures, results='asis', fig.width=7, fig.height=5, echo=FALSE, cache=TRUE, include=FALSE}
+
+# plot(y = cox_C_index, x = features_dimension, col = "steelblue", pch = 16, ylim = c(0.25, 0.6),
+#     xlab = "Number of Extracted Features",
+#     ylab = "Cox PH C-index",
+#     main = "Cox PH C-index with top Bayesian Ensemble Features,
+#     \nbased on Bayesian FDR")
+# abline(h = c_index_result$concordance, lty = "dashed", col = "darkblue", lwd = 2)
+# points(y = max(cox_C_index), x = features_dimension[which.max(cox_C_index)],
+#        pch = 16, col = "deeppink3")
+# legend(x = 6, y = 0.6, lty = "dashed", col = "darkblue", lwd = 2,
+#       legend ="Cox PH with Iterative SIS feature selection", bty = "n")
+# legend(x = 7, y = 0.57, col = "deeppink3", pch = 16, bty = "n",
+#       legend = paste("    Optimal test Perfomance C-index = ",
+#                      round(max(cox_C_index), 3)),
+#       box.col = "white")
+
+```
+
+
+```{r Bootstrap, results='asis', fig.width=7, fig.height=5, echo=FALSE, cache=TRUE, include=TRUE}
+
+# generic brier score function (you already have)
+brier_score = function(t, surv_test, surv_func_list) {
+  n = nrow(surv_test)
+  my_sum = 0
+
+  surv_obj = Surv(time = as.numeric(surv_test$OS),
+                  event = surv_test$status == 1)
+  km_fit = survfit(surv_obj ~ 1)
+
+  for (i in 1:n) {
+    if (surv_test$OS[i] > t) {
+      my_sum = my_sum + (((1 - surv_func_list[[i]](t))^2) /
+                           summary(km_fit, times = t)$surv)
+    } else if (surv_test$status[i] == 1) {
+      my_sum = my_sum + ((surv_func_list[[i]](t))^2 /
+                          summary(km_fit, times = surv_test$OS[i])$surv)
+    }
+  }
+  return(my_sum / n)
+}
+
+# get survival functions for Cox
+get_surv_func_list_cox <- function(cox_model, surv_test) {
+  surv_fit <- survfit(cox_model, newdata = surv_test)
+  surv_times <- surv_fit$time
+  surv_probs <- surv_fit$surv
+
+  surv_func_list <- lapply(1:ncol(surv_probs), function(i) {
+    stepfun(surv_times, c(1, surv_probs[,i]))
+  })
+  return(surv_func_list)
+}
+
+# get survival functions for RSF
+get_surv_func_list_rsf <- function(rsf_model, surv_test) {
+  pred <- predict.rfsrc(rsf_model, newdata = surv_test)
+  surv_times <- pred$time.interest
+  surv_probs <- pred$survival
+
+  surv_func_list <- lapply(1:nrow(surv_probs), function(i) {
+    stepfun(surv_times, c(1, surv_probs[i,]))
+  })
+  return(surv_func_list)
+}
+
+# example usage:
+t <- median(surv_test$OS[surv_test$status == 1])
+
+cox_surv_func_list <- get_surv_func_list_cox(cox_model, surv_test)
+cox_brier_score <- brier_score(t, surv_test, cox_surv_func_list)
+
+rsf_surv_func_list <- get_surv_func_list_rsf(rsf_model, surv_test)
+rsf_brier_score <- brier_score(t, surv_test, rsf_surv_func_list)
+
+cat("Cox Brier score:", cox_brier_score, "\n")
+cat("RSF Brier score:", rsf_brier_score, "\n")
+bart_c_index <- Bart_c_index(surv_test, model_survival, model_output)
+bart_brier_score <- brier_score_bart_surv(median(surv_test$OS[surv_test$status==1]),
+                      model_output,
+                      1:nrow(surv_test),
+                      surv_test)
+
+cox_brier_score <- brier_score(t, surv_test, cox_surv_func_list)
+rsf_brier_score <- brier_score(t, surv_test, rsf_surv_func_list)
+
+# original estimates
+bart_c_index
+bart_brier_score 
+cox_brier_score
+rsf_brier_score
+c_index_result$concordance
+c_index_rsf$concordance
+
+### Bootstrap Pipeline 
+
+B = 1000
+
+RSF_C_index <- numeric(B)
+Cox_SIS_C_index <- numeric(B)
+BART_trees_C_index <- numeric(B)
+
+RSF_brier <- numeric(B)
+Cox_brier <- numeric(B)
+BART_trees_brier <- numeric(B)
+
+for (b in 1:B) {
+  
+  cat("\nIteration", b, "...\n")
+  
+  boot_idx <- sample(1:nrow(surv_test), nrow(surv_test), replace = TRUE)
+  boot_test <- surv_test[boot_idx, ]
+  
+  t <- median(boot_test$OS[boot_test$status == 1])
+
+  ## ----- RSF -----
+  rsf_pred_boot <- predict.rfsrc(rsf_model, newdata = boot_test)
+  risk_score_boot <- rowSums(rsf_pred_boot$chf)
+
+  RSF_C_index[b] <- concordance(Surv(boot_test$OS, boot_test$status) ~ risk_score_boot)$concordance
+
+  # brier score using manual method
+  rsf_surv_func_list <- get_surv_func_list_rsf(rsf_model, boot_test)
+  RSF_brier[b] <- brier_score(t, boot_test, rsf_surv_func_list)
+
+  ## ----- Cox -----
+  lp_test_boot <- lp_test[boot_idx]
+  Cox_SIS_C_index[b] <- concordance(Surv(boot_test$OS, boot_test$status) ~ lp_test_boot)$concordance
+
+  cox_surv_func_list <- get_surv_func_list_cox(cox_model, boot_test)
+  Cox_brier[b] <- brier_score(t, boot_test, cox_surv_func_list)
+
+  ## ----- BART -----
+  
+  BART_trees_C_index[b] <- concordance(Surv(boot_test$OS, boot_test$status) ~ 
+                                         t_predictions[boot_idx])$concordance
+  
+  # here boot_idx passes the sampled indices to get the right survival functions
+  BART_trees_brier[b] <- brier_score_bart_surv(t, model_output, boot_idx, surv_test)
+  
+}
+
+
+# Get 0.25 and 0.75 quantiles of event times in test set
+quantiles_test <- quantile(surv_test$OS[surv_test$status == 1], probs = c(0.25, 0.75))
+t25 <- quantiles_test[1]
+t75 <- quantiles_test[2]
+
+# RSF original Brier scores
+rsf_surv_func_list <- get_surv_func_list_rsf(rsf_model, surv_test)
+rsf_brier_score_25 <- brier_score(t25, surv_test, rsf_surv_func_list)
+rsf_brier_score_75 <- brier_score(t75, surv_test, rsf_surv_func_list)
+
+# Cox original Brier scores
+
+cox_surv_func_list <- get_surv_func_list_cox(cox_model, surv_test)
+cox_brier_score_25 <- brier_score(t25, surv_test, cox_surv_func_list)
+cox_brier_score_75 <- brier_score(t75, surv_test, cox_surv_func_list)
+
+# BART original Brier scores
+bart_brier_score_25 <- brier_score_bart_surv(t25, model_output, 1:nrow(surv_test), surv_test)
+bart_brier_score_75 <- brier_score_bart_surv(t75, model_output, 1:nrow(surv_test), surv_test)
+
+```
+
+```{r Bootstrap2, results='asis', fig.width=7, fig.height=4, echo=FALSE, cache=TRUE, include=TRUE}
+
+B=1000
+
+# Initialize vectors to hold Brier scores at two quantiles
+RSF_brier_25 <- numeric(B)
+RSF_brier_75 <- numeric(B)
+
+Cox_brier_25 <- numeric(B)
+Cox_brier_75 <- numeric(B)
+
+BART_trees_brier_25 <- numeric(B)
+BART_trees_brier_75 <- numeric(B)
+
+for (b in 1:B) {
+  
+  cat("\nIteration", b, "...\n")
+  
+  set.seed(b + 50)
+  
+  boot_idx <- sample(1:nrow(surv_test), nrow(surv_test), replace = TRUE)
+  boot_test <- surv_test[boot_idx, ]
+  
+  # Get 25th and 75th percentiles of observed event times
+  quantiles <- quantile(boot_test$OS[boot_test$status == 1], probs = c(0.25, 0.75))
+  t25 <- quantiles[1]
+  t75 <- quantiles[2]
+  
+  ## ----- RSF -----
+  rsf_surv_func_list <- get_surv_func_list_rsf(rsf_model, boot_test)
+  RSF_brier_25[b] <- brier_score(t25, boot_test, rsf_surv_func_list)
+  RSF_brier_75[b] <- brier_score(t75, boot_test, rsf_surv_func_list)
+  
+  ## ----- Cox -----
+  cox_surv_func_list <- get_surv_func_list_cox(cox_model, boot_test)
+  Cox_brier_25[b] <- brier_score(t25, boot_test, cox_surv_func_list)
+  Cox_brier_75[b] <- brier_score(t75, boot_test, cox_surv_func_list)
+  
+  ## ----- BART -----
+  BART_trees_brier_25[b] <- brier_score_bart_surv(t25, model_output, boot_idx, surv_test)
+  BART_trees_brier_75[b] <- brier_score_bart_surv(t75, model_output, boot_idx, surv_test)
+  
+}
+
+
+```
+
+
+### **References**
+
+Bonato, V., Veerabhadran Baladandayuthapani, Broom, B. M., Sulman, E. P., Aldape, K., & Kim Anh Do. (2010). Bayesian ensemble methods for survival prediction in gene expression data. 27(3), 359–367. https://doi.org/10.1093/bioinformatics/btq660. 
+
+Supplementary Material download link
+
+https://oup.silverchair-cdn.com/oup/backfile/Content_public/Journal/bioinformatics/27/3/10.1093_bioinformatics_btq660/2/bioinformatics_27_3_359_s1.zip?Expires=1756978653&Signature=BFHafhGdbeOgaJsQGOpVV-pAtaVQ53yyA8YZEDaWj9OlUHv8b6COUKe1zPdRNVJKzs0W3BAG2o6sE10XkvNFFZsKrRR-UXU2PwhETGWcxafSDI3b6s2CFvmUBDtFeOXSuIStrBj5652QHgjh8gJh6N5chPDq1I5SaRvEGHSMd-WVOKpqxHsv-NWBlPYqIPUpCOgSf-W6hnXk0D8FVqW7wIIISKZiZR3MLVm2O6xsIdkHOVNzA45GEEK3zoKl3WTD4l9VObfntxuegSjjRScSxQnwNpJyEDWAn67zx6nTPjMHYcJESZT9DYkdS1U-zXomBgT~4IzrwCzDfac9OPZTSg__&Key-Pair-Id=APKAIE5G5CRDK6RD3PGA 
+
+Chipman, H. A., George, E. I., & McCulloch, R. E. (2010). BART: Bayesian additive regression trees. The Annals of Applied Statistics, 4(1), 266–298. https://doi.org/10.1214/09-aoas285
+
+
+*R Packages*
+
+broom
+Robinson, D., Hayes, A., Couch, S., & Wadhwa, V. (2024). broom: Convert statistical analysis objects into tidy tibbles (Version 1.0.5) [Computer software]. R Foundation. https://cran.r-project.org/package=broom
+
+BART
+Chipman, H., George, E., & McCulloch, R. (2023). BART: Bayesian additive regression trees (Version 2.9) [Computer software]. R Foundation. https://cran.r-project.org/package=BART
+
+dbarts
+Kapelner, A., & Bleich, J. (2022). dbarts: Discrete Bayesian additive regression trees sampler (Version 0.9-23) [Computer software]. R Foundation. https://cran.r-project.org/package=dbarts
+
+dplyr
+Wickham, H., François, R., Henry, L., Müller, K., & Vaughan, D. (2024). dplyr: A grammar of data manipulation (Version 1.1.4) [Computer software]. R Foundation. https://cran.r-project.org/package=dplyr
+
+kableExtra
+Zhu, H. (2024). kableExtra: Construct complex table with 'kable' and pipe syntax (Version 1.3.4) [Computer software]. R Foundation. https://cran.r-project.org/package=kableExtra
+
+knitr
+Xie, Y. (2024). knitr: A general-purpose package for dynamic report generation in R (Version 1.45) [Computer software]. R Foundation. https://cran.r-project.org/package=knitr
+
+latexpdf
+Leclercq, Q., & Lang, M. (2022). latexpdf: Build LaTeX PDF documents easily (Version 0.1.0) [Computer software]. R Foundation. https://cran.r-project.org/package=latexpdf
+
+mvtnorm
+Genz, A., Bretz, F., Miwa, T., Mi, X., Leisch, F., Scheipl, F., & Hothorn, T. (2023). mvtnorm: Multivariate normal and t distributions (Version 1.2-3) [Computer software]. R Foundation. https://cran.r-project.org/package=mvtnorm
+
+rmarkdown
+Allaire, J. J., Xie, Y., McPherson, J., Luraschi, J., Ushey, K., Atkins, A., ... & Iannone, R. (2024). rmarkdown: Dynamic documents for R (Version 2.27) [Computer software]. R Foundation. https://cran.r-project.org/package=rmarkdown
+
+randomForestSRC
+Ishwaran, H., Kogalur, U. B., Blackstone, E. H., & Lauer, M. S. (2023). randomForestSRC: Random forests for survival, regression and classification (Version 3.2.2) [Computer software]. R Foundation. https://cran.r-project.org/package=randomForestSRC
+
+SIS
+Fan, J., Lv, J., Qi, L., & Zhu, Z. (2022). SIS: Sure independence screening and sparsifying operator (Version 0.7-4) [Computer software]. R Foundation. https://cran.r-project.org/package=SIS
+
+SummarizedExperiment
+Morgan, M., Obenchain, V., Hester, J., & Pagès, H. (2023). SummarizedExperiment: SummarizedExperiment container (Version 1.33.3) [Computer software]. Bioconductor. https://bioconductor.org/packages/SummarizedExperiment
+
+tikzDevice
+Sharpsteen, C., & Bracken, C. (2018). tikzDevice: R graphics output in LaTeX format (Version 0.12.4) [Computer software]. R Foundation. https://cran.r-project.org/package=tikzDevice
+
+tinytex
+Xie, Y. (2024). tinytex: Helper functions to install and maintain 'TeX Live', and compile LaTeX documents (Version 0.50) [Computer software]. R Foundation. https://cran.r-project.org/package=tinytex
+
+TCGAbiolinks
+Colaprico, A., Silva, T. C., Olsen, C., Garofano, L., Cava, C., Garolini, D., ... & Ceccarelli, M. (2023). TCGAbiolinks: An R/Bioconductor package for integrative analysis of TCGA data (Version 2.27.0) [Computer software]. Bioconductor. https://bioconductor.org/packages/TCGAbiolinks
+
+
